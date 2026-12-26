@@ -128,6 +128,9 @@ function score(room) {
     return { p, artist, title, at, hits: a + t, error: (a ? Math.min(...artists.map(n => off(artist, n))) : 0) + (t ? off(title, song.title) : 0), points: 0 };
   }).sort((x, y) => y.hits - x.hits || x.error - y.error || x.at - y.at);
   answers.filter(x => x.hits).slice(0, 3).forEach((x, i) => { x.points = 3 - i; x.p.score += x.points; });
+  // Extrapunkte für die schnellste Abgabe mit mindestens einem Treffer
+  const fast = answers.filter(x => x.hits).sort((x, y) => x.at - y.at)[0];
+  if (fast) { fast.points += 2; fast.p.score += 2; }
   room.history.push({ title: song.title, artist: song.artists.join(', '), answers: answers.map(x => ({ name: x.p.name, artist: x.artist, title: x.title, points: x.points })) });
   if (Date.now() >= room.deadline || room.index + 1 >= room.songs.length) return finish(room);
   room.phase = 'wait'; publish(room);
@@ -221,7 +224,6 @@ new WebSocketServer({ server, maxPayload: 4096 }).on('connection', socket => {
       if (m.type === 'buzz' && player && ['playing', 'closing'].includes(room.phase) && !player.answer) {
         player.answer = { artist: String(m.artist || '').slice(0, 80), title: String(m.title || '').slice(0, 80), at: Date.now() };
         if ([...room.players.values()].every(p => p.answer)) return score(room);
-        if (room.phase === 'playing') { room.phase = 'closing'; later(room, AFTER, () => score(room)); }
         return publish(room);
       }
       if (m.type === 'leave' && player && socket !== room.host) { room.players.delete(player.name.toLowerCase()); publish(room); room = player = null; return; }
