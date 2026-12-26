@@ -9,7 +9,7 @@ const PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = process.env.PORT || 3000;
 const CLIENT_ID = process.env.SPOTIFY_CLIENT_ID || '';
 const REDIRECT = process.env.SPOTIFY_REDIRECT_URI || `http://127.0.0.1:${PORT}/spotify/callback`;
-const SECONDS = 30, ROUNDS = 10, TTL = 2 * 60 * 60 * 1000;
+const SONG = 30, AFTER = 10, TTL = 2 * 60 * 60 * 1000;
 const rooms = new Map(), logins = new Map();
 const send = (ws, m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
 const rand = () => crypto.randomBytes(16).toString('base64url');
@@ -64,30 +64,93 @@ async function loadPlaylist(url, token) {
     if (!data.next) break;
   }
   if (!songs.length) throw new Error('In der Playlist ist kein abspielbarer Song.');
-  return songs.sort(() => Math.random() - 0.5).slice(0, ROUNDS);
+  return shuffle(songs);
+}
+
+// ---- Playlists ohne Anmeldung (Hörproben) ----
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const KONSERVE = `ABBA|Dancing Queen;Nena|99 Luftballons;Queen|Don't Stop Me Now;Michael Jackson|Billie Jean;Peter Fox|Haus am See;a-ha|Take On Me;Bee Gees|Stayin' Alive;Die Ärzte|Westerland;Whitney Houston|I Wanna Dance with Somebody;Toto|Africa;Udo Jürgens|Griechischer Wein;Gloria Gaynor|I Will Survive;Falco|Rock Me Amadeus;Daft Punk|Get Lucky;Wham!|Wake Me Up Before You Go-Go;Earth, Wind & Fire|September;Herbert Grönemeyer|Männer;Britney Spears|Toxic;Oasis|Wonderwall;Outkast|Hey Ya!;Spider Murphy Gang|Skandal im Sperrbezirk;Cyndi Lauper|Girls Just Want to Have Fun;Survivor|Eye of the Tiger;Seeed|Ding;Mark Ronson|Uptown Funk`
+  .split(';').map(x => { const [a, title] = x.split('|'); return { artists: [a], title }; });
+async function publicPlaylist(url) {
+  const m = String(url).match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(playlist|album)\/([a-zA-Z0-9]+)/);
+  if (!m) throw new Error('Das ist kein Spotify-Playlist-Link.');
+  const html = await (await fetch(`https://open.spotify.com/embed/${m[1]}/${m[2]}`)).text();
+  const data = html.match(/id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
+  const list = data && JSON.parse(data).props?.pageProps?.state?.data?.entity?.trackList;
+  if (!list?.length) throw new Error('Die Playlist ist nicht öffentlich lesbar. Verbinde Spotify oder nimm die Konserve.');
+  return shuffle(list.map(t => ({ title: t.title, artists: t.subtitle.split(/,\s*/), preview: t.audioPreview?.url })));
+}
+async function preview(song) {
+  if (song.preview) return song.preview;
+  const r = await fetch(`https://itunes.apple.com/search?country=DE&media=music&entity=song&limit=1&term=${encodeURIComponent(song.artists[0] + ' ' + song.title)}`);
+  return song.preview = (await r.json()).results?.[0]?.previewUrl;
 }
 
 // ---- Räume ----
+const sockets = room => [...new Set([room.host, ...[...room.players.values()].map(p => p.ws)])];
 function publish(room) {
-  const song = room.songs[room.round];
-  const players = [...room.players.values()].sort((a, b) => b.score - a.score);
-  const base = { type: 'state', pin: room.pin, phase: room.phase, round: room.round + 1, total: room.songs.length,
-    left: Math.max(0, Math.ceil((room.ends - Date.now()) / 1000)),
-    solution: room.phase === 'reveal' || room.phase === 'end' ? { title: song.title, artist: song.artists.join(', '), cover: song.cover } : null,
-    players: players.map(p => ({ name: p.name, score: p.score, done: !!p.answer, last: room.phase === 'reveal' || room.phase === 'end' ? p.answer : null })) };
-  send(room.host, { ...base, connected: !!room.token });
-  for (const p of room.players.values()) send(p.ws, { ...base, me: p.name });
+  const list = [...room.players.values()].sort((a, b) => b.score - a.score);
+  const base = { type: 'state', pin: room.pin, phase: room.phase, song: room.n, left: Math.max(0, Math.ceil((room.ends - Date.now()) / 1000)),
+    gameLeft: room.deadline ? Math.max(0, Math.ceil((room.deadline - Date.now()) / 1000)) : room.minutes * 60,
+    history: room.phase === 'end' ? room.history : null,
+    players: list.map(p => ({ name: p.name, score: p.score, done: !!p.answer })) };
+  for (const ws of sockets(room)) {
+    const me = [...room.players.values()].find(p => p.ws === ws);
+    send(ws, { ...base, me: me?.name, host: ws === room.host, connected: !!room.token, loaded: room.songs.length, login: ws === room.host && CLIENT_ID && !room.token ? room.login : null });
+  }
 }
-function reveal(room) {
-  if (room.phase !== 'playing') return;
-  clearTimeout(room.timer); room.phase = 'reveal'; publish(room);
+function later(room, seconds, fn) {
+  clearTimeout(room.timer); room.ends = Date.now() + seconds * 1000;
+  room.timer = setTimeout(fn, seconds * 1000);
+}
+function finish(room) { clearTimeout(room.timer); clearTimeout(room.clock); room.phase = 'end'; publish(room); }
+// Punkte: erst die Zahl der Treffer, dann Genauigkeit, dann Tempo. Platz 1-3 bekommt 3, 2, 1.
+function score(room) {
+  if (!['playing', 'closing'].includes(room.phase)) return;
+  clearTimeout(room.timer);
+  const song = room.songs[room.index], artists = [...song.artists, song.artists.join(' ')];
+  const off = (g, t) => distance(norm(g), norm(t)) / (norm(t).length || 1);
+  const answers = [...room.players.values()].filter(p => p.answer).map(p => {
+    const { artist, title, at } = p.answer;
+    const a = artists.some(n => hit(artist, n)), t = hit(title, song.title);
+    return { p, artist, title, at, hits: a + t, error: (a ? Math.min(...artists.map(n => off(artist, n))) : 0) + (t ? off(title, song.title) : 0), points: 0 };
+  }).sort((x, y) => y.hits - x.hits || x.error - y.error || x.at - y.at);
+  answers.filter(x => x.hits).slice(0, 3).forEach((x, i) => { x.points = 3 - i; x.p.score += x.points; });
+  room.history.push({ title: song.title, artist: song.artists.join(', '), answers: answers.map(x => ({ name: x.p.name, artist: x.artist, title: x.title, points: x.points })) });
+  if (Date.now() >= room.deadline || room.index + 1 >= room.songs.length) return finish(room);
+  room.phase = 'wait'; publish(room);
+}
+async function start(room) {
+  if (room.phase !== 'wait' || room.busy) return;
+  room.busy = true;
+  let song, url;
+  try {
+    // Songs ohne Hörprobe werden übersprungen
+    while ((song = room.songs[++room.index])) if (song.uri || (url = await preview(song).catch(() => null))) break;
+  } finally { room.busy = false; }
+  if (!song) { if (room.history.length) return finish(room); room.index = -1; throw new Error('Keine abspielbaren Songs gefunden.'); }
+  for (const p of room.players.values()) p.answer = null;
+  if (!room.deadline) { // Spielzeit läuft ab dem ersten Countdown
+    room.deadline = Date.now() + room.minutes * 60000;
+    room.clock = setTimeout(() => room.phase === 'wait' && finish(room), room.minutes * 60000);
+  }
+  room.n++; room.phase = 'count'; publish(room);
+  later(room, 6, () => {
+    room.phase = 'playing'; later(room, SONG, () => score(room)); publish(room);
+    send(room.host, { type: 'play', uri: song.uri, ms: song.ms, url });
+  });
+}
+function reset(room) {
+  clearTimeout(room.timer); clearTimeout(room.clock);
+  Object.assign(room, { phase: 'setup', songs: [], history: [], index: -1, n: 0, deadline: 0, ends: 0 });
+  for (const p of room.players.values()) { p.score = 0; p.answer = null; }
 }
 function closeRoom(room) {
-  clearTimeout(room.timer);
-  for (const ws of [room.host, ...[...room.players.values()].map(p => p.ws)]) send(ws, { type: 'closed' });
+  clearTimeout(room.timer); clearTimeout(room.clock);
+  for (const ws of sockets(room)) send(ws, { type: 'closed' });
   rooms.delete(room.pin);
 }
-setInterval(() => { for (const r of rooms.values()) if (Date.now() - r.created > TTL) closeRoom(r); for (const [s, l] of logins) if (!rooms.has(l.pin)) logins.delete(s); }, 15 * 60 * 1000);
+setInterval(() => { for (const r of rooms.values()) if (Date.now() - r.created > TTL) closeRoom(r); for (const [k, l] of logins) if (!rooms.has(l.pin)) logins.delete(k); }, 15 * 60 * 1000);
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
 const server = http.createServer(async (req, res) => {
@@ -95,7 +158,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/spotify/callback') {
     const login = logins.get(url.searchParams.get('state')), room = login && rooms.get(login.pin);
     const ok = !!room && await tokenRequest(room, { grant_type: 'authorization_code', code: url.searchParams.get('code'), redirect_uri: REDIRECT, code_verifier: login.verifier }).catch(() => false);
-    logins.delete(url.searchParams.get('state'));
+    if (ok) logins.delete(url.searchParams.get('state'));
     if (ok) publish(room);
     res.writeHead(ok ? 200 : 400, { 'Content-Type': TYPES['.html'] });
     return res.end(ok ? '<p>Spotify verbunden. Fenster schließen.</p><script>window.close()</script>' : '<p>Spotify-Login fehlgeschlagen.</p>');
@@ -109,65 +172,63 @@ const server = http.createServer(async (req, res) => {
   fs.createReadStream(file, { start, end }).pipe(res);
 });
 
-new WebSocketServer({ server, maxPayload: 4096 }).on('connection', ws => {
-  let room = null, player = null, isHost = false;
-  ws.on('message', async raw => {
+new WebSocketServer({ server, maxPayload: 4096 }).on('connection', socket => {
+  let room = null, player = null;
+  socket.on('message', async raw => {
     try {
       const m = JSON.parse(raw);
       if (m.type === 'create') {
         let pin; do pin = String(crypto.randomInt(1000, 10000)); while (rooms.has(pin));
-        room = { pin, key: rand(), host: ws, players: new Map(), songs: [], round: 0, phase: 'lobby', ends: 0, created: Date.now() };
-        rooms.set(pin, room); isHost = true;
-        send(ws, { type: 'hosted', pin, key: room.key, login: CLIENT_ID ? loginUrl(pin) : null });
-        return publish(room);
+        room = { pin, key: rand(), host: socket, players: new Map(), minutes: 10, created: Date.now() };
+        reset(room); rooms.set(pin, room); room.login = loginUrl(pin);
+        send(socket, { type: 'hosted', pin, key: room.key }); return publish(room);
       }
-      if (m.type === 'rehost' || m.type === 'join') {
+      if (m.type === 'rehost') {
         const r = rooms.get(String(m.pin));
-        if (!r) return send(ws, { type: 'closed', text: 'Diesen Raum gibt es nicht (mehr).' });
-        if (m.type === 'rehost') {
-          if (m.key !== r.key) return send(ws, { type: 'closed' });
-          room = r; isHost = true; r.host = ws;
-          send(ws, { type: 'hosted', pin: r.pin, key: r.key, login: CLIENT_ID ? loginUrl(r.pin) : null });
-          return publish(r);
-        }
-        const name = String(m.name || '').trim().slice(0, 18);
-        if (!name) return send(ws, { type: 'error', text: 'Gib erst deinen Namen ein.' });
-        const old = r.players.get(name.toLowerCase());
-        if (old && old.id !== m.id) return send(ws, { type: 'error', text: 'Der Name ist schon vergeben.' });
-        player = old || { name, id: rand(), score: 0, answer: null };
-        player.ws = ws; room = r; r.players.set(name.toLowerCase(), player);
-        send(ws, { type: 'joined', pin: r.pin, name, id: player.id });
+        if (!r || r.key !== m.key) return send(socket, { type: 'closed' });
+        const me = [...r.players.values()].find(p => p.ws === r.host);
+        room = r; r.host = socket; if (me) { me.ws = socket; player = me; }
         return publish(r);
       }
-      if (!room || !rooms.has(room.pin)) return;
-      if (m.type === 'buzz' && player && room.phase === 'playing' && !player.answer) {
-        const song = room.songs[room.round], left = Math.max(0, room.ends - Date.now());
-        const artist = String(m.artist || '').slice(0, 80), title = String(m.title || '').slice(0, 80);
-        const a = song.artists.some(n => hit(artist, n)) || hit(artist, song.artists.join(' ')), t = hit(title, song.title);
-        const points = (a ? 100 : 0) + (t ? 100 : 0) + (a || t ? Math.round(left / SECONDS / 10) : 0);
-        player.score += points; player.answer = { artist, title, points };
-        return [...room.players.values()].every(p => p.answer) ? reveal(room) : publish(room);
+      if (m.type === 'join') {
+        const r = rooms.get(String(m.pin)), name = String(m.name || '').trim().slice(0, 18);
+        if (!name) return send(socket, { type: 'error', text: 'Gib erst deinen Namen ein.' });
+        const old = r?.players.get(name.toLowerCase());
+        if (!r || (r.phase === 'setup' && !old)) return send(socket, { type: 'nc' });
+        if (old && old.id !== m.id) return send(socket, { type: 'error', text: 'Der Name ist schon vergeben.' });
+        player = old || { name, id: rand(), score: 0, answer: null };
+        player.ws = socket; room = r; r.players.set(name.toLowerCase(), player);
+        send(socket, { type: 'joined', pin: r.pin, name, id: player.id }); return publish(r);
       }
-      if (!isHost || ws !== room.host) return;
-      if (m.type === 'token') return send(ws, { type: 'token', token: await freshToken(room) });
-      if (m.type === 'playlist' && room.phase === 'lobby') {
-        room.songs = await loadPlaylist(m.url, await freshToken(room));
-        send(ws, { type: 'loaded', count: room.songs.length }); return publish(room);
+      if (!room || rooms.get(room.pin) !== room) return;
+      if (m.type === 'buzz' && player && ['playing', 'closing'].includes(room.phase) && !player.answer) {
+        player.answer = { artist: String(m.artist || '').slice(0, 80), title: String(m.title || '').slice(0, 80), at: Date.now() };
+        if ([...room.players.values()].every(p => p.answer)) return score(room);
+        if (room.phase === 'playing') { room.phase = 'closing'; later(room, AFTER, () => score(room)); }
+        return publish(room);
       }
-      if (m.type === 'next' && room.songs.length && (room.phase === 'lobby' || room.phase === 'reveal')) {
-        if (room.phase === 'reveal') {
-          if (room.round + 1 >= room.songs.length) { room.phase = 'end'; return publish(room); }
-          room.round++;
-        }
-        for (const p of room.players.values()) p.answer = null;
-        room.phase = 'playing'; room.ends = Date.now() + SECONDS * 1000;
-        clearTimeout(room.timer); room.timer = setTimeout(() => reveal(room), SECONDS * 1000);
-        publish(room);
-        return send(ws, { type: 'play', uri: room.songs[room.round].uri, ms: room.songs[room.round].ms });
+      if (m.type === 'leave' && player && socket !== room.host) { room.players.delete(player.name.toLowerCase()); publish(room); room = player = null; return; }
+      if (socket !== room.host) return;
+      if (m.type === 'token') return send(socket, { type: 'token', token: await freshToken(room) });
+      if (m.type === 'load' && room.phase === 'setup') {
+        room.songs = m.konserve ? shuffle(KONSERVE.map(s => ({ ...s })))
+          : room.token ? await loadPlaylist(m.url, await freshToken(room)) : await publicPlaylist(m.url);
+        return publish(room);
       }
-      if (m.type === 'reveal') return reveal(room);
+      if (m.type === 'open' && room.phase === 'setup') {
+        const name = String(m.name || '').trim().slice(0, 18);
+        if (!name) throw new Error('Gib erst deinen Namen ein.');
+        if (!room.songs.length) throw new Error('Pack erst den Plattenkoffer.');
+        for (const [k, p] of room.players) if (p.ws === socket) room.players.delete(k);
+        if (room.players.has(name.toLowerCase())) throw new Error('Der Name ist schon vergeben.');
+        player = { name, id: rand(), score: 0, answer: null, ws: socket }; room.players.set(name.toLowerCase(), player);
+        room.minutes = [3, 5, 10, 15, 20].includes(+m.minutes) ? +m.minutes : 10;
+        room.phase = 'wait'; return publish(room);
+      }
+      if (m.type === 'start') return await start(room);
+      if (m.type === 'again' && room.phase === 'end') { reset(room); room.login = loginUrl(room.pin); return publish(room); }
       if (m.type === 'close') return closeRoom(room);
-    } catch (e) { send(ws, { type: 'error', text: e.message }); }
+    } catch (e) { send(socket, { type: 'error', text: e.message }); }
   });
 });
 server.listen(PORT, () => console.log(`Läuft auf http://127.0.0.1:${PORT}`));
