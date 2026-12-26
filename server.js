@@ -8,7 +8,7 @@ import { WebSocketServer } from 'ws';
 const PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = process.env.PORT || 3000;
 const CLIENT_ID = process.env.SPOTIFY_CLIENT_ID || '';
-const REDIRECT = process.env.SPOTIFY_REDIRECT_URI || `http://127.0.0.1:${PORT}/spotify/callback`;
+const REDIRECT = process.env.SPOTIFY_REDIRECT_URI?.trim() || `${process.env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${PORT}`}/spotify/callback`;
 const SONG = 30, AFTER = 10, TTL = 2 * 60 * 60 * 1000;
 const rooms = new Map(), logins = new Map();
 const send = (ws, m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
@@ -195,6 +195,11 @@ new WebSocketServer({ server, maxPayload: 4096 }).on('connection', socket => {
         reset(room); rooms.set(pin, room); room.login = loginUrl(pin);
         send(socket, { type: 'hosted', pin, key: room.key }); return publish(room);
       }
+      if (m.type === 'drop') { // Seite wurde neu geladen: alten Raum löschen
+        const r = rooms.get(String(m.pin));
+        if (r && r.key === m.key) closeRoom(r);
+        return;
+      }
       if (m.type === 'rehost') {
         const r = rooms.get(String(m.pin));
         if (!r || r.key !== m.key) return send(socket, { type: 'closed' });
@@ -244,4 +249,4 @@ new WebSocketServer({ server, maxPayload: 4096 }).on('connection', socket => {
     } catch (e) { send(socket, { type: 'error', text: e.message }); }
   });
 });
-server.listen(PORT, () => console.log(`Läuft auf http://127.0.0.1:${PORT}`));
+server.listen(PORT, () => console.log(`Läuft auf Port ${PORT}. Spotify Redirect URI: ${REDIRECT}`));
