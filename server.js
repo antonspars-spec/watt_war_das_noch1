@@ -86,6 +86,18 @@ async function preview(song) {
   return song.preview = (await r.json()).results?.[0]?.previewUrl;
 }
 
+async function myPlaylists(token) {
+  const list = [];
+  for (let offset = 0; offset < 200; offset += 50) {
+    const r = await fetch(`https://api.spotify.com/v1/me/playlists?limit=50&offset=${offset}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) throw new Error(`Deine Playlists konnten nicht geladen werden (Fehler ${r.status}).`);
+    const data = await r.json();
+    for (const x of data.items || []) if (x?.id) list.push({ id: x.id, name: x.name, count: (x.items || x.tracks)?.total });
+    if (!data.next) break;
+  }
+  return list;
+}
+
 // ---- Räume ----
 const sockets = room => [...new Set([room.host, ...[...room.players.values()].map(p => p.ws)])];
 function publish(room) {
@@ -135,7 +147,7 @@ async function start(room) {
     room.clock = setTimeout(() => room.phase === 'wait' && finish(room), room.minutes * 60000);
   }
   room.n++; room.phase = 'count'; publish(room);
-  later(room, 6, () => {
+  later(room, 3.5, () => {
     room.phase = 'playing'; later(room, SONG, () => score(room)); publish(room);
     send(room.host, { type: 'play', uri: song.uri, ms: song.ms, url });
   });
@@ -210,6 +222,7 @@ new WebSocketServer({ server, maxPayload: 4096 }).on('connection', socket => {
       if (m.type === 'leave' && player && socket !== room.host) { room.players.delete(player.name.toLowerCase()); publish(room); room = player = null; return; }
       if (socket !== room.host) return;
       if (m.type === 'token') return send(socket, { type: 'token', token: await freshToken(room) });
+      if (m.type === 'playlists' && room.token) return send(socket, { type: 'playlists', list: await myPlaylists(await freshToken(room)) });
       if (m.type === 'load' && room.phase === 'setup') {
         room.songs = m.konserve ? shuffle(KONSERVE.map(s => ({ ...s })))
           : room.token ? await loadPlaylist(m.url, await freshToken(room)) : await publicPlaylist(m.url);
