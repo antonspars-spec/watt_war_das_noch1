@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="de">
 <head>
@@ -33,8 +32,8 @@ ol{list-style:none;padding:0;text-align:left}li{display:flex;justify-content:spa
 .card{background:none;border:0;padding:6px;margin:8px 0}.hero{display:block;margin:auto;max-width:min(300px,80%);max-height:36dvh}
 .choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.choice button{background:none;border:0;box-shadow:none;font-size:28px}
 #buzz{background:none;border:0;box-shadow:none;padding:0;opacity:1}#buzz img{width:min(250px,70vw)}
-.over{position:fixed;inset:0;display:grid;place-items:center;z-index:5;background:#f3ead3ee}.over b{font-size:40vmin;color:var(--plum)}.over img{max-width:85vw;max-height:80vh}
-#msg{position:fixed;left:10px;right:10px;top:10px;z-index:9;background:#fbf6ec;border:2px solid var(--ink);padding:10px}
+.over{position:fixed;inset:0;display:grid;place-items:center;z-index:100;background:#f3ead3}.over b{font-size:40vmin;color:var(--plum)}.over img{max-width:85vw;max-height:80vh}
+#msg{position:fixed;left:10px;right:10px;top:10px;z-index:110;background:#fbf6ec;border:2px solid var(--ink);padding:10px}
 .icon,.card .icon{color:var(--ink)}select{font:inherit;padding:10px;width:100%}
 
 main{padding:56px 12px 16px;max-width:480px}
@@ -50,6 +49,8 @@ input,select{border-radius:999px!important;padding:11px 16px;margin:4px 0}button
 .big{font-size:34px}#buzz img{width:min(140px,40vw)}ol{margin:8px 0}li.me{font-weight:700;background:#d9a0ff33}
 .tool{position:fixed;top:calc(6px + env(safe-area-inset-top,0px));z-index:4;background:none;border:0;box-shadow:none;padding:0}.tool img{display:block;width:46px;height:46px;object-fit:contain}
 #home{left:8px}#sound{right:8px}
+#lists{max-height:220px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border:2px solid var(--ink);border-radius:16px;background:#fffdf8;padding:6px;margin:8px 0}
+#lists button{display:flex;justify-content:space-between;gap:8px;width:100%;margin:4px 0;box-shadow:none;text-align:left;font-size:15px}#lists button.sel{background:var(--plum);color:#fff8ee}
 </style>
 </head>
 <body>
@@ -66,6 +67,7 @@ input,select{border-radius:999px!important;padding:11px 16px;margin:4px 0}button
  <div class="big">PIN <span class="pinout"></span></div>
  <input id="hostname" maxlength="18" placeholder="Dein Name" aria-label="Dein Name">
  <div class="row"><a class="btn" id="spotify" target="_blank">Spotify verbinden</a><button id="konserve">Konserve</button></div>
+ <div id="lists" aria-label="Deine Spotify-Playlists" hidden></div>
  <input id="url" placeholder="Playlist-Link" aria-label="Playlist-Link"><button id="load">Playlist laden</button><p id="loaded"></p>
  <label>Spielzeit<select id="minutes"><option value="3">3 Minuten</option><option value="5">5 Minuten</option><option value="10" selected>10 Minuten</option><option value="15">15 Minuten</option><option value="20">20 Minuten</option></select></label>
  <p><button class="primary" id="open">Musikzimmer erstellen</button></p></section>
@@ -91,7 +93,7 @@ input,select{border-radius:999px!important;padding:11px 16px;margin:4px 0}button
 const $ = id => document.getElementById(id), theme = $('theme'), clip = $('clip');
 const saved = () => JSON.parse(sessionStorage.getItem('watt') || 'null');
 const keep = v => v ? sessionStorage.setItem('watt', JSON.stringify(v)) : sessionStorage.removeItem('watt');
-let ws, sp, device, tokenWait, state, view = 'splash', song = 0, muted = false, ready = false, tick, noteTimer;
+let asked = false, ws, sp, device, tokenWait, state, view = 'splash', song = 0, muted = false, ready = false, tick, noteTimer;
 const show = (id, on) => $(id).hidden = !on;
 const go = v => { view = v; document.querySelectorAll('[data-v]').forEach(s => s.hidden = s.dataset.v !== v); show('home', !['splash', 'lobby'].includes(v)); show('sound', v !== 'splash'); };
 const note = t => { $('msg').textContent = t; show('msg', true); clearTimeout(noteTimer); noteTimer = setTimeout(() => show('msg', false), 6000); };
@@ -135,12 +137,25 @@ function handle(m) {
   if (m.type === 'closed') home('lobby');
   if (m.type === 'hosted') { keep({ pin: m.pin, key: m.key }); $('loaded').textContent = $('url').value = ''; }
   if (m.type === 'joined') keep({ pin: m.pin, name: m.name, id: m.id });
+  if (m.type === 'playlists') showLists(m.list);
   if (m.type === 'token') tokenWait?.(m.token);
   if (m.type === 'play') play(m);
   if (m.type === 'state') render(m);
 }
 const row = (name, value) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'); a.textContent = name; b.textContent = value; li.append(a, b); return li; };
 const clockText = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function showLists(list) {
+  $('lists').replaceChildren(...list.map(p => {
+    const b = document.createElement('button'), n = document.createElement('span'), c = document.createElement('span');
+    b.type = 'button'; n.textContent = p.name; c.textContent = p.count ?? ''; b.append(n, c);
+    b.onclick = () => {
+      $('lists').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+      $('loaded').textContent = 'Koffer wird gepackt…'; send({ type: 'load', url: `https://open.spotify.com/playlist/${p.id}` });
+    };
+    return b;
+  }));
+  show('lists', list.length > 0);
+}
 function render(s) {
   const before = state?.phase; state = s;
   document.querySelectorAll('.pinout').forEach(e => e.textContent = s.pin);
@@ -156,6 +171,8 @@ function render(s) {
       if (s.login) $('spotify').href = s.login; else $('spotify').removeAttribute('href');
       $('spotify').textContent = s.connected ? 'Spotify verbunden ✓' : 'Spotify verbinden';
       if (s.connected) startPlayer();
+      if (before !== 'setup' || !s.connected) { asked = false; $('lists').replaceChildren(); show('lists', false); }
+      if (s.connected && !asked) { asked = true; send({ type: 'playlists' }); }
       if (before !== 'setup') $('loaded').textContent = '';
       if (s.loaded) $('loaded').textContent = `${s.loaded} Platten im Koffer.`;
     } else if (ready || view !== 'end') { go('waiting'); music(true); }
