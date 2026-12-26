@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Watt war datt gleich nochmal... — Party Musik-Buzzer</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Bungee&family=Denk+One&family=Inter:wght@400;500;600;700&family=Monoton&family=Righteous&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    :root {
+      --paper: #f3ead3;
+      --paper-dark: #e5d7b4;
+      --ink: #241f1a;
+      --olive: #6b7b44;
+      --olive-dark: #4d5a2e;
+      --earth: #9c6644;
+      --earth-dark: #6f452b;
+      --plum: #6d3b5b;
+      --plum-dark: #4b263d;
+      --mustard: #d49b27;
+      --rust: #b84a39;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: 'Inter', system-ui, sans-serif;
+      color: var(--ink);
+      background-color: var(--paper);
+      overflow-x: hidden;
+    }
+
+    .paper-bg {
+      background-color: var(--paper);
+      background-image:
+        radial-gradient(ellipse at 12% 18%, rgba(107, 123, 68, 0.18) 0%, transparent 46%),
+        radial-gradient(ellipse at 86% 14%, rgba(109, 59, 91, 0.16) 0%, transparent 48%),
+        radial-gradient(ellipse at 78% 84%, rgba(156, 102, 68, 0.2) 0%, transparent 52%),
+        radial-gradient(ellipse at 24% 88%, rgba(212, 155, 39, 0.18) 0%, transparent 45%),
+        repeating-linear-gradient(
+          0deg,
+          rgba(36, 31, 26, 0.025) 0px,
+          rgba(36, 31, 26, 0.025) 1px,
+          transparent 1px,
+          transparent 5px
+        );
+    }
+
+    .font-display { font-family: 'Bungee', 'Righteous', cursive; letter-spacing: 0.03em; }
+    .font-retro { font-family: 'Righteous', 'Denk One', cursive; }
+    .font-denk { font-family: 'Denk One', sans-serif; }
+    .font-monoton { font-family: 'Monoton', cursive; }
+
+    .ink-card {
+      background: rgba(250, 244, 228, 0.94);
+      border: 3px solid var(--ink);
+      border-radius: 18px 24px 16px 26px / 24px 17px 25px 19px;
+      box-shadow: 5px 6px 0px var(--ink);
+      position: relative;
+    }
+
+    .ink-card-soft {
+      background: rgba(244, 234, 208, 0.88);
+      border: 2.5px solid var(--ink);
+      border-radius: 14px 19px 15px 21px / 19px 14px 20px 15px;
+      box-shadow: 3px 4px 0px var(--ink);
+    }
+
+    .ink-btn {
+      border: 2.5px solid var(--ink);
+      border-radius: 14px 18px 13px 20px / 17px 13px 19px 15px;
+      box-shadow: 3px 4px 0px var(--ink);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .ink-btn:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 4px 5px 0px var(--ink); }
+    .ink-btn:active:not(:disabled) { transform: translate(3px, 4px); box-shadow: 0px 0px 0px var(--ink); }
+    .ink-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .ink-input {
+      background: #fffdf7;
+      border: 2.5px solid var(--ink);
+      border-radius: 12px 16px 13px 15px / 15px 12px 16px 13px;
+      box-shadow: inset 2px 2px 0px rgba(36, 31, 26, 0.12);
+      outline: none;
+    }
+
+    .buzzer-webp-btn {
+      background: transparent;
+      border: none;
+      transition: transform 0.08s ease, filter 0.15s ease;
+      cursor: pointer;
+    }
+    .buzzer-webp-btn:hover { filter: brightness(1.06); transform: scale(1.03); }
+    .buzzer-webp-btn:active, .buzzer-webp-btn.buzzed { transform: scale(0.94) translateY(6px); }
+
+    @keyframes wobble {
+      0%, 100% { transform: rotate(-1.2deg); }
+      50% { transform: rotate(1.4deg); }
+    }
+    .wobble-slow { animation: wobble 4.5s ease-in-out infinite; }
+  </style>
+</head>
+<body class="paper-bg min-h-screen flex flex-col">
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-3 sm:px-0"></div>
+
+  <!-- Hidden Title Music Audio Element -->
+  <audio id="title-music-audio" src="audio/Liegt_ma_auf_der_Zungn.mp3" loop preload="auto"></audio>
+
+  <header class="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-2 bg-[#f3ead3]/92 backdrop-blur-sm border-b-2 border-[#241f1a]/20">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <img
+          src="assets/plattenspieler.webp"
+          alt="Plattenspieler"
+          class="w-12 h-12 rounded-full border-[3px] border-[#241f1a] object-cover shadow-[3px_3px_0_#241f1a] wobble-slow"
+          onerror="this.style.display='none'"
+        />
+        <div>
+          <h1 class="font-display text-lg sm:text-2xl leading-none text-[#241f1a]">
+            Watt war datt gleich nochmal...
+          </h1>
+          <p class="font-denk text-xs text-[#6f452b] flex items-center gap-2 mt-0.5">
+            <span>Raum-PIN: <strong id="header-pin" class="text-[#6d3b5b]">4279</strong></span>
+            <span>•</span>
+            <span id="header-phase" class="uppercase tracking-wide text-[#4d5a2e]">Lobby</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button id="btn-title-music" class="ink-btn px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-denk bg-[#fffdf7]" title="Titelmusik: Liegt ma auf der Zungn">
+          <img id="img-speaker-state" src="assets/box_stumm.webp" alt="Audio" class="w-5 h-5 object-contain" />
+          <span id="title-music-label">Titelmusik</span>
+        </button>
+        <nav class="flex flex-wrap items-center gap-1.5" aria-label="Ansichten">
+          <button data-view="lobby" class="nav-tab ink-btn px-3 py-1.5 text-xs sm:text-sm font-retro bg-[#d49b27] text-[#241f1a]">Lobby &amp; QR</button>
+          <button data-view="host" class="nav-tab ink-btn px-3 py-1.5 text-xs sm:text-sm font-retro bg-[#6b7b44] text-[#fffdf7]">Host / Beamer</button>
+          <button data-view="player" class="nav-tab ink-btn px-3 py-1.5 text-xs sm:text-sm font-retro bg-[#b84a39] text-[#fffdf7]">Spieler-Buzzer</button>
+          <button data-view="playlists" class="nav-tab ink-btn px-3 py-1.5 text-xs sm:text-sm font-retro bg-[#6d3b5b] text-[#fffdf7]">Spotify &amp; Listen</button>
+          <button data-view="demo" class="nav-tab ink-btn px-3 py-1.5 text-xs sm:text-sm font-retro bg-[#9c6644] text-[#fffdf7]">Demo-Party</button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-6">
+    <!-- LOBBY -->
+    <section id="view-lobby" class="view-panel space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 ink-card p-6 flex flex-col items-center text-center space-y-4">
+          <div class="flex items-center gap-3">
+            <img src="assets/dj.webp" alt="DJ" class="w-16 h-16 object-contain" />
+            <span class="px-3 py-1 rounded-full bg-[#6b7b44]/20 border-2 border-[#241f1a] font-denk text-xs uppercase">
+              Kiez-Runden trifft Buzzer-Chaos
+            </span>
+          </div>
+          <h2 class="font-display text-2xl sm:text-3xl text-[#241f1a]">Raum beitreten</h2>
+          <p class="text-sm text-[#4a3f35] max-w-sm">
+            Scanne den QR-Code auf dem Beamer oder gib den PIN im Spieler-Buzzer ein. Hauptinterpret reicht — alle Artists bringen Extra-Punkte!
+          </p>
+          <div class="p-3 bg-[#fffdf7] border-[3px] border-[#241f1a] rounded-2xl shadow-[4px_4px_0_#241f1a]">
+            <canvas id="qr-canvas" width="196" height="196" class="block rounded-lg"></canvas>
+          </div>
+          <div class="w-full flex items-center justify-center gap-3">
+            <div class="px-5 py-2.5 ink-card-soft font-monoton text-3xl sm:text-4xl tracking-widest text-[#6d3b5b]" id="lobby-pin">4279</div>
+            <button id="btn-new-pin" class="ink-btn px-3 py-2.5 bg-[#e5d7b4] font-denk text-sm">Würfeln</button>
+          </div>
+          <div class="w-full grid grid-cols-2 gap-2 pt-2">
+            <button id="btn-copy-invite" class="ink-btn py-2 px-3 bg-[#d49b27] font-retro text-sm">Link kopieren</button>
+            <button id="btn-go-player" class="ink-btn py-2 px-3 bg-[#b84a39] text-white font-retro text-sm">Zum Buzzer →</button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 space-y-6">
+          <div class="ink-card p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-display text-xl text-[#241f1a]">Mitspieler im Raum (<span id="lobby-player-count">0</span>)</h3>
+              <div class="flex items-center gap-2">
+                <button id="btn-add-bot" class="ink-btn px-3 py-1.5 bg-[#6b7b44] text-white font-denk text-xs">+ Bot</button>
+                <button id="btn-start-game-lobby" class="ink-btn px-4 py-1.5 bg-[#6d3b5b] text-white font-retro text-sm flex items-center gap-2">
+                  <img src="assets/btn_play.webp" alt="" class="w-6 h-6 object-contain" />
+                  Runde starten
+                </button>
+              </div>
+            </div>
+            <div id="lobby-players-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="ink-card-soft p-4 flex items-center gap-3">
+              <img src="assets/hardcover2.webp" alt="Cover" class="w-14 h-14 object-contain rounded-lg border border-[#241f1a]" />
+              <div>
+                <div class="font-display text-sm text-[#4d5a2e]">Hauptinterpret</div>
+                <p class="text-xs text-[#4a3f35]">Reicht für die Basis + Levenshtein/Jaro-Winkler.</p>
+              </div>
+            </div>
+            <div class="ink-card-soft p-4 flex items-center gap-3">
+              <img src="assets/hardcover3.webp" alt="Cover" class="w-14 h-14 object-contain rounded-lg border border-[#241f1a]" />
+              <div>
+                <div class="font-display text-sm text-[#6d3b5b]">Alle genannt</div>
+                <p class="text-xs text-[#4a3f35]">Volles Lineup = saftiger Bonus on top.</p>
+              </div>
+            </div>
+            <div class="ink-card-soft p-4 flex items-center gap-3">
+              <img src="assets/schwoofen.webp" alt="Schwoofen" class="w-14 h-14 object-contain" />
+              <div>
+                <div class="font-display text-sm text-[#9c6644]">Buzzer-Tempo</div>
+                <p class="text-xs text-[#4a3f35]">Schnelligkeit &amp; Songtitel geben Extra-Punkte.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOST / BEAMER -->
+    <section id="view-host" class="view-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-8 space-y-5">
+          <div class="ink-card p-6 sm:p-8 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <span class="px-3 py-1 rounded-full bg-[#6d3b5b] text-white font-denk text-xs uppercase" id="host-round-badge">Runde 1 / 6</span>
+                <span class="px-3 py-1 rounded-full bg-[#e5d7b4] border-2 border-[#241f1a] font-denk text-xs" id="host-playlist-name">Playlist</span>
+              </div>
+              <span class="font-monoton text-3xl text-[#b84a39]" id="host-timer">30s</span>
+            </div>
+
+            <div class="relative w-full h-36 sm:h-44 rounded-2xl border-[3px] border-[#241f1a] bg-[#241f1a] overflow-hidden shadow-[4px_4px_0_#6b7b44]">
+              <canvas id="visualizer-canvas" class="w-full h-full block"></canvas>
+              <div class="absolute bottom-2 left-3 right-3 flex items-center justify-between text-xs font-denk text-[#f3ead3]/90 pointer-events-none">
+                <span id="audio-status-label">Audio bereit • Titelmusik: Liegt_ma_auf_der_Zungn.mp3</span>
+                <span id="buzzer-lock-label" class="px-2 py-0.5 rounded bg-[#d49b27] text-[#241f1a]">Buzzer offen</span>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl border-2 border-dashed border-[#241f1a] bg-[#fffdf7] flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div class="text-xs uppercase font-denk text-[#6f452b]">Aktueller Song</div>
+                <div id="host-track-reveal" class="font-display text-xl sm:text-2xl text-[#241f1a] mt-0.5">??? — Geheimer Track läuft ???</div>
+                <div id="host-track-lineup" class="text-xs text-[#6d3b5b] font-medium mt-1 hidden"></div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="btn-play-round" class="ink-btn px-3 py-2 bg-[#6b7b44] text-white font-retro text-sm flex items-center gap-1.5">
+                  <img src="assets/btn_play.webp" alt="" class="w-5 h-5 object-contain" />
+                  Abspielen
+                </button>
+                <button id="btn-stop-audio" class="ink-btn px-3 py-2 bg-[#e5d7b4] font-denk text-sm flex items-center gap-1.5">
+                  <img src="assets/play.webp" alt="" class="w-5 h-5 object-contain" />
+                  Stopp
+                </button>
+                <button id="btn-reveal-track" class="ink-btn px-3 py-2 bg-[#d49b27] font-retro text-sm">Auflösen</button>
+                <button id="btn-next-round" class="ink-btn px-3 py-2 bg-[#6d3b5b] text-white font-retro text-sm flex items-center gap-1.5">
+                  <img src="assets/btn_next.webp" alt="" class="w-5 h-5 object-contain" />
+                  Nächster
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="font-display text-lg text-[#241f1a]">Eingegangene Buzzer &amp; Zeichenabgleich</h3>
+                <button id="btn-clear-buzzes" class="ink-btn px-2.5 py-1 bg-[#e5d7b4] font-denk text-xs">Leeren</button>
+              </div>
+              <div id="host-buzz-feed" class="space-y-3"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-4 space-y-5">
+          <div class="ink-card p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-display text-xl text-[#241f1a]">Rangliste</h3>
+              <button id="btn-reset-scores" class="ink-btn px-2.5 py-1 bg-[#e5d7b4] font-denk text-xs">Reset</button>
+            </div>
+            <div id="host-leaderboard" class="space-y-2.5"></div>
+          </div>
+          <div class="ink-card-soft p-5 space-y-3">
+            <div class="flex items-center gap-2">
+              <img src="assets/suchen.webp" alt="Kiste" class="w-10 h-10 object-contain" />
+              <h3 class="font-retro text-base text-[#4d5a2e]">Song-Queue (Host)</h3>
+            </div>
+            <div id="host-queue-list" class="space-y-1.5 max-h-72 overflow-y-auto pr-1 text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLAYER BUZZER -->
+    <section id="view-player" class="view-panel hidden">
+      <div class="max-w-xl mx-auto space-y-5">
+        <div class="ink-card p-6 space-y-5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-display text-2xl text-[#241f1a]">Spieler-Buzzer</h2>
+              <p class="text-xs text-[#6f452b]">Name &amp; Interpreten eintippen, dann BUZZERN!</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-[#d49b27] border-2 border-[#241f1a] font-monoton text-xl" id="player-timer">30s</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block font-denk text-xs uppercase mb-1">Dein Name</label>
+              <input id="player-name-input" type="text" value="Kalle Kiez" class="ink-input w-full px-3 py-2 text-sm font-medium" />
+            </div>
+            <div>
+              <label class="block font-denk text-xs uppercase mb-1">Raum-PIN</label>
+              <input id="player-pin-input" type="text" value="4279" maxlength="6" class="ink-input w-full px-3 py-2 text-sm font-mono text-center" />
+            </div>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <label class="block font-denk text-xs uppercase mb-1">Interpret(en) <span class="text-[#6d3b5b]">(Hauptinterpret reicht • alle für Bonus!)</span></label>
+              <input id="player-artist-input" type="text" class="ink-input w-full px-3.5 py-2.5 text-base font-medium" placeholder="z.B. Mark Ronson feat. Bruno Mars" />
+            </div>
+            <div>
+              <label class="block font-denk text-xs uppercase mb-1">Songtitel <span class="text-[#6f452b]">(optional)</span></label>
+              <input id="player-title-input" type="text" class="ink-input w-full px-3.5 py-2 text-sm" placeholder="z.B. Uptown Funk" />
+            </div>
+          </div>
+          <div class="py-3 flex flex-col items-center justify-center">
+            <button id="btn-buzzer" class="buzzer-webp-btn relative flex flex-col items-center justify-center">
+              <img src="assets/btn_buzzer.webp" alt="Buzzer" class="w-44 h-44 object-contain drop-shadow-[0_8px_0_#241f1a]" />
+              <span class="font-display text-xl text-[#241f1a] -mt-6 bg-[#f3ead3] px-3 py-0.5 rounded-full border-2 border-[#241f1a]">BUZZER!</span>
+            </button>
+            <p id="player-status-msg" class="mt-4 font-denk text-sm text-[#4d5a2e] text-center">Bereit zum Buzzern!</p>
+          </div>
+          <div id="player-last-result" class="hidden ink-card-soft p-4 space-y-2 text-sm"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SPOTIFY & PLAYLISTS -->
+    <section id="view-playlists" class="view-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-6 ink-card p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="font-display text-xl text-[#241f1a]">Spotify OAuth PKCE</h2>
+            <span id="spotify-badge" class="px-2.5 py-1 rounded-full bg-[#e5d7b4] border-2 border-[#241f1a] font-denk text-xs">Getrennt</span>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <label class="block font-denk text-xs uppercase mb-1">Spotify Client ID</label>
+              <input id="spotify-client-id" type="text" class="ink-input w-full px-3 py-2 text-sm font-mono" />
+            </div>
+            <div>
+              <label class="block font-denk text-xs uppercase mb-1">Redirect URI</label>
+              <input id="spotify-redirect-uri" type="text" class="ink-input w-full px-3 py-2 text-sm font-mono" readonly />
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-spotify-pkce-login" class="ink-btn px-4 py-2 bg-[#6b7b44] text-white font-retro text-sm">PKCE Login</button>
+              <button id="btn-spotify-sim-connect" class="ink-btn px-4 py-2 bg-[#d49b27] font-retro text-sm">PKCE Simulator</button>
+              <button id="btn-spotify-disconnect" class="ink-btn px-3 py-2 bg-[#e5d7b4] font-denk text-xs">Trennen</button>
+            </div>
+          </div>
+          <div class="pt-3 border-t-2 border-dashed border-[#241f1a]/30 space-y-2.5">
+            <label class="block font-denk text-xs uppercase">Spotify Playlist-ID / URL</label>
+            <div class="flex gap-2">
+              <input id="spotify-playlist-input" type="text" class="ink-input flex-1 px-3 py-2 text-sm" placeholder="37i9dQZF1DXcBWIGoYBM5M" />
+              <button id="btn-spotify-fetch" class="ink-btn px-4 py-2 bg-[#6d3b5b] text-white font-retro text-sm">Laden</button>
+            </div>
+            <div id="pkce-debug-log" class="p-3 rounded-xl bg-[#241f1a] text-[#f3ead3] font-mono text-[11px] max-h-32 overflow-y-auto">PKCE-Log bereit...</div>
+          </div>
+        </div>
+        <div class="lg:col-span-6 space-y-5">
+          <div class="ink-card p-6 space-y-4">
+            <h3 class="font-display text-xl text-[#241f1a]">Playlists &amp; Import</h3>
+            <div id="playlist-cards" class="space-y-2.5"></div>
+            <textarea id="playlist-import-textarea" rows="4" class="ink-input w-full p-3 text-xs font-mono" placeholder="Seeed feat. CeeLo Green - Molotov"></textarea>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-import-playlist" class="ink-btn px-4 py-2 bg-[#9c6644] text-white font-retro text-sm">Importieren</button>
+              <button id="btn-export-playlist" class="ink-btn px-3 py-2 bg-[#e5d7b4] font-denk text-xs">JSON kopieren</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DEMO PARTY -->
+    <section id="view-demo" class="view-panel hidden space-y-6">
+      <div class="ink-card p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-display text-2xl text-[#241f1a]">Demo-Party &amp; Fuzzy-Labor</h2>
+            <p class="text-sm text-[#4a3f35]">Bot-Runden testen und Zeichenabgleich live prüfen.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-sim-round" class="ink-btn px-4 py-2.5 bg-[#6b7b44] text-white font-retro text-sm">▶ Bot-Runde</button>
+            <button id="btn-sim-full-party" class="ink-btn px-4 py-2.5 bg-[#6d3b5b] text-white font-retro text-sm">🎉 3 Runden Auto-Party</button>
+          </div>
+        </div>
+        <div class="ink-card-soft p-5 space-y-4">
+          <h3 class="font-retro text-lg text-[#6d3b5b]">Fuzzy-Abgleich Sandbox</h3>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <input id="sandbox-target-artists" type="text" value="Mark Ronson feat. Bruno Mars" class="ink-input px-3 py-2 text-sm" />
+            <input id="sandbox-guess-artist" type="text" value="mark ronson und bruno mars" class="ink-input px-3 py-2 text-sm" />
+            <div class="flex gap-1.5">
+              <input id="sandbox-target-title" type="text" value="Uptown Funk" class="ink-input w-1/2 px-2 py-2 text-xs" />
+              <input id="sandbox-guess-title" type="text" value="uptown funk" class="ink-input w-1/2 px-2 py-2 text-xs" />
+            </div>
+          </div>
+          <button id="btn-run-sandbox" class="ink-btn px-4 py-2 bg-[#d49b27] font-retro text-sm">Zeichenabgleich berechnen</button>
+          <div id="sandbox-output" class="p-4 rounded-xl bg-[#fffdf7] border-2 border-[#241f1a] text-sm font-mono"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="px-4 py-4 text-center text-xs font-denk text-[#6f452b] border-t-2 border-[#241f1a]/15">
+    Watt war datt gleich nochmal... • Titelmusik: Liegt_ma_auf_der_Zungn.mp3 • Hand-drawn Party Buzzer
+  </footer>
+
+  <script>
+    const DEFAULT_PLAYLISTS = [
+      {
+        id: 'kiez-classics',
+        name: 'Kiez & Klassiker (Multi-Artist)',
+        source: 'Built-in',
+        tracks: [
+          { id: 't1', artists: ['Mark Ronson', 'Bruno Mars'], title: 'Uptown Funk', bpm: 115, chordFreqs: [220, 277.18, 329.63, 415.3] },
+          { id: 't2', artists: ['Daft Punk', 'Pharrell Williams', 'Nile Rodgers'], title: 'Get Lucky', bpm: 116, chordFreqs: [185, 220, 277.18, 329.63] },
+          { id: 't3', artists: ['Seeed', 'CeeLo Green'], title: 'Molotov', bpm: 102, chordFreqs: [196, 246.94, 293.66, 392] },
+          { id: 't4', artists: ['Calvin Harris', 'Rihanna'], title: 'This Is What You Came For', bpm: 124, chordFreqs: [207.65, 261.63, 311.13, 415.3] }
+        ]
+      }
+    ];
+
+    const MatchingEngine = {
+      normalizeText(str) {
+        if (!str) return '';
+        return str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+          .replace(/\b(feat\.?|ft\.?|featuring|vs\.?|versus|mit|und|and|x)\b/gi, ' , ')
+          .replace(/[&/+]/g, ' , ').replace(/\(.*?\)|\[.*?\]/g, ' ')
+          .replace(/[^a-z0-9,\s]/g, ' ').replace(/\s+/g, ' ').trim();
+      },
+      splitArtists(input) { return this.normalizeText(input).split(',').map((s) => s.trim()).filter(Boolean); },
+      levenshtein(a, b) {
+        const m = a.length, n = b.length;
+        if (!m) return n; if (!n) return m;
+        const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+        for (let i = 0; i <= m; i++) dp[i][0] = i;
+        for (let j = 0; j <= n; j++) dp[0][j] = j;
+        for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
+          const c = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + c);
+        }
+        return dp[m][n];
+      },
+      jaroWinkler(s1, s2) {
+        if (s1 === s2) return 1;
+        if (!s1.length || !s2.length) return 0;
+        const d = Math.floor(Math.max(s1.length, s2.length) / 2) - 1;
+        const m1 = new Array(s1.length).fill(false), m2 = new Array(s2.length).fill(false);
+        let matches = 0;
+        for (let i = 0; i < s1.length; i++) {
+          for (let j = Math.max(0, i - d); j < Math.min(i + d + 1, s2.length); j++) {
+            if (!m2[j] && s1[i] === s2[j]) { m1[i] = m2[j] = true; matches++; break; }
+          }
+        }
+        if (!matches) return 0;
+        let trans = 0, k = 0;
+        for (let i = 0; i < s1.length; i++) if (m1[i]) { while (!m2[k]) k++; if (s1[i] !== s2[k]) trans++; k++; }
+        const jaro = (matches / s1.length + matches / s2.length + (matches - trans / 2) / matches) / 3;
+        let p = 0; while (p < 4 && s1[p] === s2[p]) p++;
+        return jaro + p * 0.1 * (1 - jaro);
+      },
+      similarity(a, b) {
+        const na = this.normalizeText(a).replace(/,/g, ' ').trim();
+        const nb = this.normalizeText(b).replace(/,/g, ' ').trim();
+        if (!na || !nb) return 0;
+        return Math.max(0, Math.min(1, (1 - this.levenshtein(na, nb) / Math.max(na.length, nb.length)) * 0.55 + this.jaroWinkler(na, nb) * 0.45));
+      },
+      evaluateGuess(track, guessArtistRaw, guessTitleRaw, buzzerMs = 5000) {
+        const targets = track.artists || [];
+        const guesses = this.splitArtists(guessArtistRaw);
+        let bestPrimaryScore = 0;
+        for (const g of guesses.length ? guesses : [guessArtistRaw]) bestPrimaryScore = Math.max(bestPrimaryScore, this.similarity(g, targets[0] || ''));
+        const artistMatches = targets.map((ta) => {
+          let best = 0;
+          for (const g of guesses.length ? guesses : [guessArtistRaw]) best = Math.max(best, this.similarity(g, ta));
+          return { artist: ta, score: best, matched: best >= 0.72 };
+        });
+        const matchedCount = artistMatches.filter((m) => m.matched).length;
+        const primaryMatched = bestPrimaryScore >= 0.72;
+        const hasFeaturedBonusPool = targets.length > 1;
+        const allArtistsMatched = targets.length > 0 && matchedCount === targets.length;
+        const titleScore = guessTitleRaw ? this.similarity(guessTitleRaw, track.title) : 0;
+        const titleMatched = titleScore >= 0.72;
+        const basePoints = primaryMatched ? Math.round(100 * bestPrimaryScore) : Math.round(25 * bestPrimaryScore);
+        const lineupBonus = allArtistsMatched && hasFeaturedBonusPool ? 50 + (targets.length - 1) * 20 : matchedCount > 1 ? (matchedCount - 1) * 15 : 0;
+        const titleBonus = titleMatched ? 35 : Math.round(titleScore * 15);
+        const speedBonus = primaryMatched ? Math.max(0, Math.round((15000 - Math.min(15000, buzzerMs)) / 600)) : 0;
+        return { primaryMatched, bestPrimaryScore, artistMatches, matchedCount, allArtistsMatched, hasFeaturedBonusPool, titleScore, titleMatched, basePoints, lineupBonus, titleBonus, speedBonus, totalPoints: basePoints + lineupBonus + titleBonus + speedBonus, buzzerMs };
+      }
+    };
+
+    const TitleMusic = {
+      playing: false,
+      toggle() {
+        const audio = document.getElementById('title-music-audio');
+        const img = document.getElementById('img-speaker-state');
+        const lbl = document.getElementById('title-music-label');
+        if (!this.playing) {
+          audio.play().then(() => {
+            this.playing = true;
+            img.src = 'assets/box_laut.webp';
+            lbl.textContent = 'Läuft';
+          }).catch(() => {
+            showToast('MP3 unter audio/Liegt_ma_auf_der_Zungn.mp3 nicht gefunden oder blockiert', 'warn');
+          });
+        } else {
+          audio.pause();
+          this.playing = false;
+          img.src = 'assets/box_stumm.webp';
+          lbl.textContent = 'Titelmusik';
+        }
+      }
+    };
+
+    const state = {
+      view: 'lobby', roomPin: '4279', phase: 'Lobby',
+      playlists: JSON.parse(JSON.stringify(DEFAULT_PLAYLISTS)), activePlaylistId: 'kiez-classics',
+      roundIndex: 0, roundStartTime: Date.now(), timerSeconds: 30, timerInterval: null, revealed: false,
+      players: [
+        { id: 'p1', name: 'Kalle Kiez', score: 140, avatar: '🫒' },
+        { id: 'p2', name: 'Mina Pflaume', score: 195, avatar: '🍇' }
+      ],
+      buzzes: []
+    };
+
+    const getActivePlaylist = () => state.playlists.find((p) => p.id === state.activePlaylistId) || state.playlists[0];
+    const getCurrentTrack = () => getActivePlaylist().tracks[state.roundIndex % getActivePlaylist().tracks.length];
+
+    function showToast(msg, tone = 'info') {
+      const c = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'ink-card-soft px-4 py-2.5 text-sm font-denk bg-[#d49b27] text-[#241f1a]';
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => el.remove(), 2600);
+    }
+
+    function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, (m) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+
+    function drawQRCode() {
+      const canvas = document.getElementById('qr-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const size = 21, cell = canvas.width / size;
+      ctx.fillStyle = '#fffdf7'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      let seed = Number(state.roomPin.replace(/\D/g, '') || 4279);
+      const rand = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+      ctx.fillStyle = '#241f1a';
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (rand() > 0.52) ctx.fillRect(x * cell + 0.5, y * cell + 0.5, cell - 1, cell - 1);
+    }
+
+    function renderVisualizer() {
+      const canvas = document.getElementById('visualizer-canvas');
+      if (canvas) {
+        const rect = canvas.getBoundingClientRect();
+        if (canvas.width !== Math.floor(rect.width)) { canvas.width = Math.max(1, Math.floor(rect.width)); canvas.height = Math.max(1, Math.floor(rect.height)); }
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#241f1a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const bars = 36, barW = canvas.width / bars, t = performance.now() * 0.005;
+        const colors = ['#6b7b44', '#d49b27', '#9c6644', '#6d3b5b'];
+        for (let i = 0; i < bars; i++) {
+          const h = (TitleMusic.playing ? 0.3 + 0.65 * Math.abs(Math.sin(t + i * 0.4)) : 0.12) * (canvas.height - 24);
+          ctx.fillStyle = colors[i % colors.length];
+          ctx.fillRect(i * barW + 2, canvas.height - h - 12, Math.max(3, barW - 5), h);
+        }
+      }
+      requestAnimationFrame(renderVisualizer);
+    }
+
+    function switchView(v) {
+      state.view = v;
+      document.querySelectorAll('.view-panel').forEach((p) => p.classList.toggle('hidden', p.id !== `view-${v}`));
+      renderAll();
+    }
+
+    function renderAll() {
+      document.getElementById('header-pin').textContent = state.roomPin;
+      document.getElementById('lobby-pin').textContent = state.roomPin;
+      document.getElementById('header-phase').textContent = state.phase;
+      drawQRCode();
+      const pl = getActivePlaylist(), track = getCurrentTrack();
+      document.getElementById('lobby-player-count').textContent = state.players.length;
+      document.getElementById('lobby-players-list').innerHTML = state.players.map((p) => `<div class="ink-card-soft p-3 flex items-center justify-between"><div class="flex items-center gap-2"><span class="text-2xl">${p.avatar}</span><div><div class="font-retro text-sm">${escapeHtml(p.name)}</div><div class="text-xs text-[#6f452b]">Punkte: <strong>${p.score}</strong></div></div></div><span class="px-2 py-0.5 rounded-full bg-[#6b7b44]/20 border border-[#241f1a] text-[11px]">Bereit</span></div>`).join('');
+      document.getElementById('host-round-badge').textContent = `Runde ${state.roundIndex + 1} / ${pl.tracks.length}`;
+      document.getElementById('host-playlist-name').textContent = `Playlist: ${pl.name}`;
+      document.getElementById('host-track-reveal').textContent = state.revealed ? `${track.artists.join(' feat. ')} — ${track.title}` : '??? — Geheimer Track läuft ???';
+      document.getElementById('host-leaderboard').innerHTML = [...state.players].sort((a,b)=>b.score-a.score).map((p,i)=>`<div class="p-3 rounded-xl border-2 border-[#241f1a] bg-[#fffdf7] flex justify-between"><span class="font-retro text-sm">#${i+1} ${escapeHtml(p.name)}</span><span class="font-monoton text-xl text-[#6d3b5b]">${p.score}</span></div>`).join('');
+      document.getElementById('host-queue-list').innerHTML = pl.tracks.map((t,i)=>`<div class="p-2 rounded border border-[#241f1a]/30 bg-[#fffdf7]">${i+1}. ${escapeHtml(t.artists.join(', '))} — ${escapeHtml(t.title)}</div>`).join('');
+      document.getElementById('host-buzz-feed').innerHTML = state.buzzes.length ? state.buzzes.map((b)=>`<div class="ink-card-soft p-4 flex justify-between items-center"><div><div class="font-retro">${escapeHtml(b.playerName)}</div><div class="text-xs">${escapeHtml(b.guessArtist)} • ${escapeHtml(b.guessTitle)}</div></div><span class="font-monoton text-xl text-[#4d5a2e]">+${b.awardedPoints}</span></div>`).join('') : '<div class="p-4 text-center text-sm ink-card-soft">Noch keine Buzzer.</div>';
+      document.getElementById('playlist-cards').innerHTML = state.playlists.map((p)=>`<div class="p-3 rounded-xl border-2 border-[#241f1a] bg-[#fffdf7] flex justify-between items-center"><div><div class="font-retro text-sm">${escapeHtml(p.name)}</div><div class="text-xs">${p.tracks.length} Tracks</div></div><button data-select-playlist="${p.id}" class="ink-btn px-3 py-1 bg-[#d49b27] text-xs">${p.id===state.activePlaylistId?'Aktiv':'Wählen'}</button></div>`).join('');
+    }
+
+    function submitBuzz(name, artist, title) {
+      const ev = MatchingEngine.evaluateGuess(getCurrentTrack(), artist, title, Math.max(500, Date.now() - state.roundStartTime));
+      let p = state.players.find((x) => x.name.toLowerCase() === name.toLowerCase());
+      if (!p) { p = { id: 'p_' + Date.now(), name, score: 0, avatar: '🎙️' }; state.players.push(p); }
+      p.score += ev.totalPoints;
+      state.buzzes.unshift({ playerName: p.name, guessArtist: artist, guessTitle: title, awardedPoints: ev.totalPoints });
+      renderAll();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('btn-title-music').addEventListener('click', () => TitleMusic.toggle());
+      document.querySelectorAll('.nav-tab').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+      document.getElementById('btn-new-pin').addEventListener('click', () => { state.roomPin = String(Math.floor(1000 + Math.random() * 9000)); renderAll(); });
+      document.getElementById('btn-go-player').addEventListener('click', () => switchView('player'));
+      document.getElementById('btn-start-game-lobby').addEventListener('click', () => { state.phase = 'Läuft'; state.roundStartTime = Date.now(); switchView('host'); });
+      document.getElementById('btn-reveal-track').addEventListener('click', () => { state.revealed = true; renderAll(); });
+      document.getElementById('btn-next-round').addEventListener('click', () => { state.roundIndex = (state.roundIndex + 1) % getActivePlaylist().tracks.length; state.revealed = false; state.buzzes = []; state.roundStartTime = Date.now(); renderAll(); });
+      document.getElementById('btn-buzzer').addEventListener('click', () => {
+        const name = document.getElementById('player-name-input').value.trim() || 'Spieler';
+        const artist = document.getElementById('player-artist-input').value.trim();
+        const title = document.getElementById('player-title-input').value.trim();
+        submitBuzz(name, artist, title);
+        showToast(`Gebuzzert als ${name}!`, 'info');
+      });
+      document.getElementById('btn-sim-round').addEventListener('click', () => {
+        const t = getCurrentTrack();
+        switchView('host');
+        submitBuzz('Kalle Kiez', t.artists[0], '', true);
+        submitBuzz('Mina Pflaume', t.artists.join(' feat. '), t.title, true);
+      });
+      document.getElementById('btn-run-sandbox').addEventListener('click', () => {
+        const targets = document.getElementById('sandbox-target-artists').value.split(/\b(?:feat\.?|ft\.?|vs\.?|&|,|x)\b/i).map((s)=>s.trim()).filter(Boolean);
+        const ev = MatchingEngine.evaluateGuess({ artists: targets, title: document.getElementById('sandbox-target-title').value }, document.getElementById('sandbox-guess-artist').value, document.getElementById('sandbox-guess-title').value, 2400);
+        document.getElementById('sandbox-output').textContent = `Punkte: ${ev.totalPoints} | Haupt: ${Math.round(ev.bestPrimaryScore*100)}% | Alle Artists: ${ev.allArtistsMatched ? 'JA' : 'NEIN'} | Titel: ${Math.round(ev.titleScore*100)}%`;
+      });
+      document.getElementById('spotify-redirect-uri').value = location.origin + location.pathname;
+      document.getElementById('btn-spotify-sim-connect').addEventListener('click', () => {
+        document.getElementById('spotify-badge').textContent = 'Verbunden (PKCE Sim)';
+        document.getElementById('pkce-debug-log').textContent = 'PKCE Simulator verbunden.';
+      });
+      document.getElementById('btn-spotify-fetch').addEventListener('click', () => {
+        const id = 'sp_' + Date.now();
+        state.playlists.unshift({ id, name: 'Spotify Import', source: 'PKCE', tracks: [{ artists: ['Fred again..', 'Skrillex'], title: 'Rumble', bpm: 140 }] });
+        state.activePlaylistId = id; state.roundIndex = 0; renderAll();
+      });
+      document.getElementById('btn-run-sandbox').click();
+      switchView('lobby');
+      requestAnimationFrame(renderVisualizer);
+    });
+  </script>
+</body>
+</html>
