@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="de">
 <head>
@@ -92,7 +93,7 @@ const saved = () => JSON.parse(sessionStorage.getItem('watt') || 'null');
 const keep = v => v ? sessionStorage.setItem('watt', JSON.stringify(v)) : sessionStorage.removeItem('watt');
 let ws, sp, device, tokenWait, state, view = 'splash', song = 0, muted = false, ready = false, tick, noteTimer;
 const show = (id, on) => $(id).hidden = !on;
-const go = v => { view = v; document.querySelectorAll('[data-v]').forEach(s => s.hidden = s.dataset.v !== v); show('home', !['splash', 'lobby'].includes(v)); };
+const go = v => { view = v; document.querySelectorAll('[data-v]').forEach(s => s.hidden = s.dataset.v !== v); show('home', !['splash', 'lobby'].includes(v)); show('sound', v !== 'splash'); };
 const note = t => { $('msg').textContent = t; show('msg', true); clearTimeout(noteTimer); noteTimer = setTimeout(() => show('msg', false), 6000); };
 const send = m => ws?.readyState === 1 ? ws.send(JSON.stringify(m)) : note('Keine Verbindung, gleich nochmal versuchen.');
 const music = on => { if (on && !muted) theme.play().catch(() => {}); else theme.pause(); };
@@ -144,7 +145,7 @@ function render(s) {
   const before = state?.phase; state = s;
   document.querySelectorAll('.pinout').forEach(e => e.textContent = s.pin);
   const ranked = (p, i) => { const li = row(`${i + 1}. ${p.name}`, p.score); if (p.name === s.me) li.className = 'me'; return li; };
-  document.querySelectorAll('.players').forEach(o => o.replaceChildren(...s.players.map(ranked)));
+  if (s.phase === 'end') document.querySelectorAll('.players').forEach(o => o.replaceChildren(...s.players.map(ranked)));
   $('who').replaceChildren(...s.players.map(p => row(p.name, p.done ? '✓' : '…')));
   clearInterval(tick);
   if (s.phase === 'count') { if (before !== 'count') countdown(); } else if (s.phase !== 'playing') stopCount();
@@ -155,6 +156,7 @@ function render(s) {
       if (s.login) $('spotify').href = s.login; else $('spotify').removeAttribute('href');
       $('spotify').textContent = s.connected ? 'Spotify verbunden ✓' : 'Spotify verbinden';
       if (s.connected) startPlayer();
+      if (before !== 'setup') $('loaded').textContent = '';
       if (s.loaded) $('loaded').textContent = `${s.loaded} Platten im Koffer.`;
     } else if (ready || view !== 'end') { go('waiting'); music(true); }
     return;
@@ -221,8 +223,11 @@ const load = konserve => { $('loaded').textContent = 'Koffer wird gepackt…'; s
 $('load').onclick = () => load(false); $('konserve').onclick = () => load(true);
 $('open').onclick = () => { if (state?.connected) { startPlayer(); sp?.activateElement(); } send({ type: 'open', name: $('hostname').value, minutes: $('minutes').value }); };
 // Der Klick auf Start schaltet den Ton auf dem Host-Gerät frei (Autoplay)
-$('start').onclick = () => { if (state.connected) { startPlayer(); sp?.activateElement(); } clip.src = theme.src; clip.play().then(() => clip.pause()).catch(() => {}); send({ type: 'start' }); };
+$('start').onclick = () => { if (state.connected) { startPlayer(); sp?.activateElement(); } clip.src = theme.src; clip.play().catch(() => {}); clip.pause(); send({ type: 'start' }); };
 $('answer').onsubmit = e => { e.preventDefault(); $('tuba').currentTime = 0; $('tuba').play().catch(() => {}); buzz(); };
+$('artist').enterKeyHint = 'next';
+$('artist').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('title').focus(); } };
+$('spotify').onclick = () => { if (!state?.connected && !$('spotify').href) note('Spotify ist auf dem Server noch nicht eingerichtet.'); };
 let sure = 0;
 $('home').onclick = () => {
   const s = saved();
