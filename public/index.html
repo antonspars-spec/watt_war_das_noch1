@@ -1,4 +1,5 @@
 
+
 <!doctype html>
 <html lang="de">
 <head>
@@ -57,6 +58,9 @@ input,select{border-radius:999px!important;padding:11px 16px;margin:4px 0}button
 [data-v=lobby]:not([hidden]){display:grid;grid-auto-flow:column;grid-template-columns:1fr 1fr;grid-template-rows:auto auto;column-gap:3ch;row-gap:12px;align-content:center;justify-items:center}
 [data-v=lobby] .hero{width:100%;max-width:100%;height:28dvh;max-height:none;object-fit:contain;align-self:end}
 [data-v=lobby] button{width:100%;align-self:stretch;margin:0;font-size:19px;padding:10px 6px}
+#status{position:absolute;left:8px;top:calc(60px + env(safe-area-inset-top,0px));text-align:left;max-width:60%}#status h2{margin:0}
+#mybox{position:absolute;right:8px;top:calc(60px + env(safe-area-inset-top,0px));min-width:100px;background:var(--paper);border:2px solid var(--ink);border-radius:14px;box-shadow:3px 3px 0 var(--ink);padding:6px 10px;font-size:13px}#mybox b{display:block;font-size:28px;color:var(--plum)}
+[data-v=game]{padding-top:72px}
 </style>
 </head>
 <body>
@@ -78,7 +82,7 @@ input,select{border-radius:999px!important;padding:11px 16px;margin:4px 0}button
  <input id="url" placeholder="Playlist-Link" aria-label="Playlist-Link"><button id="load">Playlist laden</button><p id="loaded"></p>
  <label>Spielzeit<select id="minutes"><option value="3">3 Minuten</option><option value="5">5 Minuten</option><option value="10" selected>10 Minuten</option><option value="15">15 Minuten</option><option value="20">20 Minuten</option></select></label>
  <p><button class="primary" id="open">Musikzimmer erstellen</button></p></section>
-<section data-v="game" hidden><h2 id="head"></h2><div>PIN <b class="pinout"></b> · Restzeit <b id="gametime"></b></div>
+<section data-v="game" hidden><div id="status"><h2 id="head"></h2><div>PIN <b class="pinout"></b><br>Restzeit <b id="gametime"></b></div></div>
  <div class="pile" id="pile"><div id="disc"><img id="discimg" src="assets/vinyl.webp" alt=""></div></div>
  <div class="big" id="time"></div>
  <form id="answer"><input id="artist" placeholder="Interpret" aria-label="Interpret" autocomplete="off"><input id="title" placeholder="Songtitel" aria-label="Songtitel" autocomplete="off">
@@ -94,6 +98,7 @@ input,select{border-radius:999px!important;padding:11px 16px;margin:4px 0}button
 <div class="over" id="nc" hidden><img src="assets/notconect.webp" alt="Keine Verbindung: Der Raum ist noch nicht offen."></div>
 <button class="tool" id="home" aria-label="Zur Lobby" hidden><img src="assets/home.webp" alt=""></button>
 <button class="tool" id="sound" aria-label="Titelmusik an oder aus" hidden><img src="assets/box_laut.webp" alt=""></button>
+<div id="mybox" hidden>Deine Punkte<b id="myscore">0</b></div>
 <audio id="theme" src="audio/Liegt_ma_auf_der_Zungn.mp3" loop></audio><audio id="clip"></audio>
 <audio id="tuba" src="audio/tuba.mp3" preload="auto"></audio>
 <script>
@@ -102,7 +107,7 @@ const saved = () => JSON.parse(sessionStorage.getItem('watt') || 'null');
 const keep = v => v ? sessionStorage.setItem('watt', JSON.stringify(v)) : sessionStorage.removeItem('watt');
 let asked = false, ws, sp, device, tokenWait, state, view = 'splash', song = 0, muted = false, ready = false, tick, noteTimer;
 const show = (id, on) => $(id).hidden = !on;
-const go = v => { view = v; document.querySelectorAll('[data-v]').forEach(s => s.hidden = s.dataset.v !== v); show('home', !['splash', 'lobby'].includes(v)); show('sound', v !== 'splash'); show('logo', v !== 'splash'); };
+const go = v => { view = v; document.querySelectorAll('[data-v]').forEach(s => s.hidden = s.dataset.v !== v); show('home', !['splash', 'lobby'].includes(v)); show('sound', v !== 'splash'); show('logo', v !== 'splash'); if (v !== 'game') show('mybox', false); };
 const note = t => { $('msg').textContent = t; show('msg', true); clearTimeout(noteTimer); noteTimer = setTimeout(() => show('msg', false), 6000); };
 const send = m => ws?.readyState === 1 ? ws.send(JSON.stringify(m)) : note('Keine Verbindung, gleich nochmal versuchen.');
 const music = on => { if (on && !muted) theme.play().catch(() => {}); else theme.pause(); };
@@ -206,10 +211,11 @@ function render(s) {
   $('disc').classList.toggle('out', s.phase !== 'wait' && s.phase !== 'count'); $('discimg').classList.toggle('spin', s.phase === 'playing');
   if (s.song !== song) { song = s.song; $('artist').value = $('title').value = ''; }
   const open = ['playing', 'closing'].includes(s.phase), mine = s.players.find(p => p.name === s.me);
+  show('mybox', !!mine); $('myscore').textContent = mine?.score ?? 0;
   if (s.phase !== 'wait') music(false); else if (!s.song) music(true);
   $('head').textContent = s.phase === 'wait' ? (s.song ? 'Antworten sind drin' : 'Gleich geht’s los') : `Platte ${s.song}`;
   show('answer', open); $('buzz').disabled = !!mine?.done; $('buzzimg').src = `assets/buzzer${mine?.done ? 2 : 1}.webp`;
-  $('info').textContent = s.phase === 'closing' ? (mine?.done ? 'Abgegeben.' : 'Jemand hat gebuzzert! Schnell abschicken.') : '';
+  $('info').textContent = open && mine?.done ? 'Abgegeben. Warten auf die anderen…' : '';
   show('start', s.host && s.phase === 'wait'); $('start').textContent = s.song ? 'Nächste Platte' : 'Start';
   let left = s.left, rest = s.gameLeft;
   const step = () => {
@@ -228,7 +234,7 @@ function startPlayer() {
     sp = new Spotify.Player({ name: 'Watt war datt', getOAuthToken: cb => { tokenWait = cb; send({ type: 'token' }); } });
     sp.addListener('ready', e => device = e.device_id);
     sp.addListener('not_ready', () => device = null);
-    ['account_error', 'authentication_error', 'initialization_error', 'playback_error'].forEach(n => sp.addListener(n, e => note('Spotify: ' + e.message)));
+    ['account_error', 'authentication_error', 'initialization_error', 'playback_error'].forEach(n => sp.addListener(n, e => { if (!e.message.includes('no list was loaded')) note('Spotify: ' + e.message); }));
     sp.connect();
   };
   const tag = document.createElement('script'); tag.src = 'https://sdk.scdn.co/spotify-player.js'; document.body.append(tag);
@@ -252,7 +258,7 @@ $('load').onclick = () => load(false); $('konserve').onclick = () => load(true);
 $('open').onclick = () => { if (state?.connected) { startPlayer(); sp?.activateElement(); } send({ type: 'open', name: $('hostname').value, minutes: $('minutes').value }); };
 // Der Klick auf Start schaltet den Ton auf dem Host-Gerät frei (Autoplay)
 $('start').onclick = () => { if (state.connected) { startPlayer(); sp?.activateElement(); } clip.src = theme.src; clip.play().catch(() => {}); clip.pause(); send({ type: 'start' }); };
-$('answer').onsubmit = e => { e.preventDefault(); $('tuba').currentTime = 0; $('tuba').play().catch(() => {}); buzz(); };
+$('answer').onsubmit = e => { e.preventDefault(); if (!state?.host) { $('tuba').currentTime = 0; $('tuba').play().catch(() => {}); } buzz(); };
 $('artist').enterKeyHint = 'next';
 $('artist').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('title').focus(); } };
 $('spotify').onclick = () => { if (!state?.connected && !$('spotify').href) note('Spotify ist auf dem Server noch nicht eingerichtet.'); };
