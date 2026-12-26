@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="de">
 <head>
@@ -51,9 +52,15 @@ input,select{border-radius:999px!important;padding:11px 16px;margin:4px 0}button
 #home{left:8px}#sound{right:8px}
 #lists{max-height:220px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border:2px solid var(--ink);border-radius:16px;background:#fffdf8;padding:6px;margin:8px 0}
 #lists button{display:flex;justify-content:space-between;gap:8px;width:100%;margin:4px 0;box-shadow:none;text-align:left;font-size:15px}#lists button.sel{background:var(--plum);color:#fff8ee}
+#logo{position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top,0px));z-index:4;max-width:calc(100% - 130px);text-align:left;font:15px/1.15 Rambros,'Denk One',sans-serif;color:var(--plum);background:var(--paper);border:2px solid #240538;box-shadow:3px 3px 0 var(--neon);padding:4px 8px;transform:rotate(-2deg)}
+#home{left:auto;right:60px}
+[data-v=lobby]:not([hidden]){display:grid;grid-auto-flow:column;grid-template-columns:1fr 1fr;grid-template-rows:auto auto;column-gap:3ch;row-gap:12px;align-content:center;justify-items:center}
+[data-v=lobby] .hero{width:100%;max-width:100%;height:28dvh;max-height:none;object-fit:contain;align-self:end}
+[data-v=lobby] button{width:100%;align-self:stretch;margin:0;font-size:19px;padding:10px 6px}
 </style>
 </head>
 <body>
+<div id="logo" hidden>Watt war datt gleich nochmal…</div>
 <main>
 <section data-v="splash"><img class="ball" src="assets/kugl.webp" alt=""><div><h1>Watt war datt gleich nochmal…</h1></div>
  <div class="icons"><button class="icon" id="enter"><img src="assets/play1.webp" alt="">Rein da</button></div></section>
@@ -95,7 +102,7 @@ const saved = () => JSON.parse(sessionStorage.getItem('watt') || 'null');
 const keep = v => v ? sessionStorage.setItem('watt', JSON.stringify(v)) : sessionStorage.removeItem('watt');
 let asked = false, ws, sp, device, tokenWait, state, view = 'splash', song = 0, muted = false, ready = false, tick, noteTimer;
 const show = (id, on) => $(id).hidden = !on;
-const go = v => { view = v; document.querySelectorAll('[data-v]').forEach(s => s.hidden = s.dataset.v !== v); show('home', !['splash', 'lobby'].includes(v)); show('sound', v !== 'splash'); };
+const go = v => { view = v; document.querySelectorAll('[data-v]').forEach(s => s.hidden = s.dataset.v !== v); show('home', !['splash', 'lobby'].includes(v)); show('sound', v !== 'splash'); show('logo', v !== 'splash'); };
 const note = t => { $('msg').textContent = t; show('msg', true); clearTimeout(noteTimer); noteTimer = setTimeout(() => show('msg', false), 6000); };
 const send = m => ws?.readyState === 1 ? ws.send(JSON.stringify(m)) : note('Keine Verbindung, gleich nochmal versuchen.');
 const music = on => { if (on && !muted) theme.play().catch(() => {}); else theme.pause(); };
@@ -124,9 +131,13 @@ for (let i = 0; i < 20; i++) {
   const c = new Image(); c.src = `assets/${covers[i % 8]}.webp`; c.alt = ''; c.className = 'sl';
   c.style.cssText = `left:${i}px;top:${i * 2}px;z-index:${i + 1}`; $('pile').append(c);
 }
+// Neu geladen heißt: ganz von vorne
+let stale = null;
+if (performance.getEntriesByType('navigation')[0]?.type === 'reload') { stale = saved(); keep(); }
 function connect() {
   ws = new WebSocket(location.origin.replace('http', 'ws'));
-  ws.onopen = () => { const s = saved(); if (s) send({ type: s.key ? 'rehost' : 'join', ...s }); };
+  ws.onopen = () => { if (stale?.key) { send({ type: 'drop', ...stale }); stale = null; }
+    const s = saved(); if (s) send({ type: s.key ? 'rehost' : 'join', ...s }); };
   ws.onclose = () => setTimeout(connect, 2000);
   ws.onmessage = e => handle(JSON.parse(e.data));
 }
@@ -136,7 +147,7 @@ function handle(m) {
   if (m.type === 'nc') { keep(); show('nc', true); setTimeout(() => show('nc', false), 1500); }
   if (m.type === 'closed') home('lobby');
   if (m.type === 'hosted') { keep({ pin: m.pin, key: m.key }); $('loaded').textContent = $('url').value = ''; }
-  if (m.type === 'joined') keep({ pin: m.pin, name: m.name, id: m.id });
+  if (m.type === 'joined') { keep({ pin: m.pin, name: m.name, id: m.id }); sessionStorage.setItem('wattid', m.id); }
   if (m.type === 'playlists') showLists(m.list);
   if (m.type === 'token') tokenWait?.(m.token);
   if (m.type === 'play') play(m);
@@ -235,7 +246,7 @@ $('enter').onclick = () => { theme.volume = 0.65; music(true); show('sound', tru
 $('sound').onclick = () => { muted = !theme.paused; music(!muted); $('sound').firstElementChild.src = `assets/box_${muted ? 'stumm' : 'laut'}.webp`; };
 $('goJoin').onclick = () => go('join');
 $('create').onclick = () => send({ type: 'create' });
-$('join').onclick = () => { const s = saved(); send({ type: 'join', pin: $('pin').value.trim(), name: $('name').value, id: s?.id }); };
+$('join').onclick = () => { const s = saved(); send({ type: 'join', pin: $('pin').value.trim(), name: $('name').value, id: s?.id || sessionStorage.getItem('wattid') }); };
 const load = konserve => { $('loaded').textContent = 'Koffer wird gepackt…'; send({ type: 'load', konserve, url: $('url').value }); };
 $('load').onclick = () => load(false); $('konserve').onclick = () => load(true);
 $('open').onclick = () => { if (state?.connected) { startPlayer(); sp?.activateElement(); } send({ type: 'open', name: $('hostname').value, minutes: $('minutes').value }); };
