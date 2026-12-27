@@ -28,6 +28,19 @@ function distance(a, b) {
 }
 const hit = (guess, truth) => { const g = norm(guess), t = norm(truth); return !!g && !!t && distance(g, t) <= Math.floor(t.length / 5); };
 
+// ---- Punkte: Titel bis 3, Interpret bis 2. Ohne erkennbaren Titel 0. ----
+const errors = (guess, truth) => { const g = norm(guess), t = norm(truth); return g && t ? { e: distance(g, t), n: t.length } : null; };
+const slack = (n, share) => n < 4 ? 0 : Math.max(1, Math.floor(n * share));
+function rate(artist, title, artists, truth) {
+  const t = errors(title, truth);
+  const tp = !t ? 0 : t.e === 0 ? 3 : t.e <= slack(t.n, 0.2) ? 2 : t.e <= slack(t.n, 0.4) ? 1 : 0;
+  if (!tp) return 0;
+  const found = artists.map(a => errors(artist, a)).filter(Boolean);
+  const part = artists.some(a => a.split(/\s+/).some(w => norm(w).length >= 4 && norm(w) === norm(artist)));
+  const ap = found.some(x => x.e === 0) ? 2 : part || found.some(x => x.e <= slack(x.n, 0.4)) ? 1 : 0;
+  return tp + ap;
+}
+
 // ---- Spotify (PKCE, wie beim Disco-Bingo) ----
 async function tokenRequest(room, params) {
   const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', body: new URLSearchParams({ ...params, client_id: CLIENT_ID }) });
@@ -116,21 +129,17 @@ function later(room, seconds, fn) {
   room.timer = setTimeout(fn, seconds * 1000);
 }
 function finish(room) { clearTimeout(room.timer); clearTimeout(room.clock); room.phase = 'end'; publish(room); }
-// Punkte: erst die Zahl der Treffer, dann Genauigkeit, dann Tempo. Platz 1-3 bekommt 3, 2, 1.
 function score(room) {
   if (!['playing', 'closing'].includes(room.phase)) return;
   clearTimeout(room.timer);
   const song = room.songs[room.index], artists = [...song.artists, song.artists.join(' ')];
-  const off = (g, t) => distance(norm(g), norm(t)) / (norm(t).length || 1);
   const answers = [...room.players.values()].filter(p => p.answer).map(p => {
     const { artist, title, at } = p.answer;
-    const a = artists.some(n => hit(artist, n)), t = hit(title, song.title);
-    return { p, artist, title, at, hits: a + t, error: (a ? Math.min(...artists.map(n => off(artist, n))) : 0) + (t ? off(title, song.title) : 0), points: 0 };
-  }).sort((x, y) => y.hits - x.hits || x.error - y.error || x.at - y.at);
-  answers.filter(x => x.hits).slice(0, 3).forEach((x, i) => { x.points = 3 - i; x.p.score += x.points; });
-  // Extrapunkte für die schnellste Abgabe mit mindestens einem Treffer
-  const fast = answers.filter(x => x.hits).sort((x, y) => x.at - y.at)[0];
-  if (fast) { fast.points += 2; fast.p.score += 2; }
+    return { p, artist, title, at, points: rate(artist, title, artists, song.title) };
+  }).sort((x, y) => y.points - x.points || x.at - y.at);
+  // Zeitbonus: schnellste Abgabe, die Punkte bekommt
+  const fast = answers.filter(x => x.points).sort((x, y) => x.at - y.at)[0];
+  for (const x of answers) { if (x === fast) x.points += 2; x.p.score += x.points; }
   room.fast = fast?.p.name || null;
   room.history.push({ title: song.title, artist: song.artists.join(', '), answers: answers.map(x => ({ name: x.p.name, artist: x.artist, title: x.title, bonus: x === fast, points: x.points })) });
   if (Date.now() >= room.deadline || room.index + 1 >= room.songs.length) return finish(room);
