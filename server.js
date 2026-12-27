@@ -4,6 +4,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
+import { createGlobal } from './global.js';
 
 const PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = process.env.PORT || 3000;
@@ -214,6 +215,7 @@ function closeRoom(room) {
 setInterval(() => { for (const r of rooms.values()) if (Date.now() - r.created > TTL) closeRoom(r); for (const [k, l] of logins) if (!rooms.has(l.pin)) logins.delete(k); }, 15 * 60 * 1000);
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
+const solo = createGlobal({ send, rate, publicPlaylist, preview, norm, shuffle });
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/spotify/callback') {
@@ -224,6 +226,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(ok ? 200 : 400, { 'Content-Type': TYPES['.html'] });
     return res.end(ok ? '<p>Spotify verbunden. Fenster schließen.</p><script>window.close()</script>' : '<p>Spotify-Login fehlgeschlagen.</p>');
   }
+  if (url.pathname.startsWith('/global/audio/')) return solo.audio(url.pathname.split('/').pop(), res);
   const file = path.join(PUB, path.normalize(url.pathname === '/' ? '/index.html' : url.pathname));
   if (!file.startsWith(PUB) || !TYPES[path.extname(file)] || !fs.existsSync(file)) { res.writeHead(404); return res.end('Nicht gefunden'); }
   const size = fs.statSync(file).size, range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
@@ -238,6 +241,7 @@ new WebSocketServer({ server, maxPayload: 4096 }).on('connection', socket => {
   socket.on('message', async raw => {
     try {
       const m = JSON.parse(raw);
+      if (/^g(top|start|next|play|guess|del)$/.test(m.type)) return await solo.message(socket, m);
       if (m.type === 'create') {
         let pin; do pin = String(crypto.randomInt(1000, 10000)); while (rooms.has(pin));
         room = { pin, key: rand(), host: socket, players: new Map(), minutes: 10, created: Date.now() };
