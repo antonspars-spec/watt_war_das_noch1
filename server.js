@@ -221,7 +221,7 @@ new WebSocketServer({ server, maxPayload: 4096 }).on('connection', socket => {
         send(socket, { type: 'joined', pin: r.pin, name, id: player.id }); return publish(r);
       }
       if (!room || rooms.get(room.pin) !== room) return;
-      if (m.type === 'buzz' && player && ['playing', 'closing'].includes(room.phase) && !player.answer) {
+      if (m.type === 'buzz' && player && ['playing', 'closing'].includes(room.phase) && !player.answer && `${m.artist || ''}${m.title || ''}`.trim()) {
         player.answer = { artist: String(m.artist || '').slice(0, 80), title: String(m.title || '').slice(0, 80), at: Date.now() };
         if ([...room.players.values()].every(p => p.answer)) return score(room);
         return publish(room);
