@@ -308,11 +308,11 @@ function render(s) {
     ready = false; go('end'); show('hostend', s.host); show('guestend', !s.host); scrollTo(0, 0);
     $('mine').replaceChildren(...s.history.map(h => {
       const a = h.answers.find(x => x.name === s.me);
-      return row(`${h.artist}: ${h.title} (du: ${a ? `${a.artist || '–'} / ${a.title || '–'}` : 'nichts'})`, '+' + (a?.points || 0) + (a?.bonus ? ' (inkl. 2 Zeitbonus)' : ''));
+      return row(`${h.artist}: ${h.title} (du: ${a ? `${a.artist || '–'} / ${a.title || '–'}` : 'nichts'})`, '+' + (a?.points || 0) + (a?.bonus ? ` (inkl. ${a.bonus} Zeitbonus)` : ''));
     }));
     $('history').replaceChildren(...s.history.flatMap(h => {
       const t = document.createElement('h2'), o = document.createElement('ol'); t.textContent = `${h.artist}: ${h.title}`;
-      o.append(...h.answers.map(a => row(`${a.name}: ${a.artist || '–'} / ${a.title || '–'}`, '+' + a.points + (a.bonus ? ' (inkl. 2 Zeitbonus)' : '')))); return [t, o];
+      o.append(...h.answers.map(a => row(`${a.name}: ${a.artist || '–'} / ${a.title || '–'}`, '+' + a.points + (a.bonus ? ` (inkl. ${a.bonus} Zeitbonus)` : '')))); return [t, o];
     }));
     return;
   }
@@ -324,7 +324,7 @@ function render(s) {
   if (s.phase !== 'wait') music(false); else if (!s.song) music(true);
   $('head').textContent = s.phase === 'wait' && s.song ? 'Antworten sind drin' : ''; $('note').textContent = s.song ? `Platte ${s.song}` : ''; show('soon', s.phase === 'wait' && !s.song); show('pile', !(s.phase === 'wait' && !s.song));
   show('answer', open); $('buzz').disabled = !!mine?.done; $('buzzimg').src = `assets/buzzer${mine?.done ? 2 : 1}.webp`;
-  $('info').textContent = open && mine?.done ? 'Abgegeben. Warten auf die anderen…' : s.phase === 'wait' && s.song && s.fast ? `Zeitbonus +2 für ${s.fast}` : '';
+  $('info').textContent = open && mine?.done ? 'Abgegeben. Warten auf die anderen…' : s.phase === 'wait' && s.song && s.fast ? `Zeitbonus für ${s.fast} ${s.fast === 1 ? 'Person' : 'Leute'}` : '';
   show('start', s.host && s.phase === 'wait' && !(s.global && s.song)); $('start').textContent = s.song ? 'Nächste Platte' : 'Start';
   let left = s.left, rest = s.gameLeft;
   const step = () => {
