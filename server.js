@@ -102,7 +102,7 @@ async function myPlaylists(token) {
 const sockets = room => [...new Set([room.host, ...[...room.players.values()].map(p => p.ws)])];
 function publish(room) {
   const list = [...room.players.values()].sort((a, b) => b.score - a.score);
-  const base = { type: 'state', pin: room.pin, phase: room.phase, song: room.n, left: Math.max(0, Math.ceil((room.ends - Date.now()) / 1000)),
+  const base = { type: 'state', pin: room.pin, phase: room.phase, song: room.n, fast: room.fast, left: Math.max(0, Math.ceil((room.ends - Date.now()) / 1000)),
     gameLeft: room.deadline ? Math.max(0, Math.ceil((room.deadline - Date.now()) / 1000)) : room.minutes * 60,
     history: room.phase === 'end' ? room.history : null,
     players: list.map(p => ({ name: p.name, score: p.score, done: !!p.answer })) };
@@ -131,7 +131,8 @@ function score(room) {
   // Extrapunkte für die schnellste Abgabe mit mindestens einem Treffer
   const fast = answers.filter(x => x.hits).sort((x, y) => x.at - y.at)[0];
   if (fast) { fast.points += 2; fast.p.score += 2; }
-  room.history.push({ title: song.title, artist: song.artists.join(', '), answers: answers.map(x => ({ name: x.p.name, artist: x.artist, title: x.title, points: x.points })) });
+  room.fast = fast?.p.name || null;
+  room.history.push({ title: song.title, artist: song.artists.join(', '), answers: answers.map(x => ({ name: x.p.name, artist: x.artist, title: x.title, bonus: x === fast, points: x.points })) });
   if (Date.now() >= room.deadline || room.index + 1 >= room.songs.length) return finish(room);
   room.phase = 'wait'; publish(room);
 }
