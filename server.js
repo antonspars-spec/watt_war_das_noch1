@@ -215,6 +215,34 @@ function closeRoom(room) {
 setInterval(() => { for (const r of rooms.values()) if (Date.now() - r.created > TTL) closeRoom(r); for (const [k, l] of logins) if (!rooms.has(l.pin)) logins.delete(k); }, 15 * 60 * 1000);
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
+// ---- Zugangscode (ACCESS_CODE in Render unter Environment) ----
+const CODE = process.env.ACCESS_CODE?.trim();
+if (!CODE) console.warn('ACHTUNG: ACCESS_CODE fehlt, die Seite ist für alle offen.');
+const PASS = CODE && crypto.createHmac('sha256', CODE).update('watt').digest('hex');
+const allowed = req => !CODE || String(req.headers.cookie || '').split(/;\s*/).includes(`watt=${PASS}`);
+const tries = new Map();
+setInterval(() => tries.clear(), 10 * 60 * 1000);
+const gatePage = text => `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zugang</title>
+<body style="margin:0;min-height:100dvh;display:grid;place-items:center;background:#f3ead3;font-family:sans-serif;text-align:center">
+<form method="post" action="/code" style="padding:20px"><h1>Watt war datt?</h1><p>${text}</p>
+<input type="password" name="code" required aria-label="Zugangscode" placeholder="Zugangscode" style="font-size:18px;padding:12px;border:2px solid #1a1026;border-radius:8px">
+<p><button style="font-size:18px;padding:12px 24px">Rein da</button></p></form>`;
+function gate(req, res) {
+  const html = (status, text) => { res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(gatePage(text)); };
+  if (req.method !== 'POST' || req.url !== '/code') return html(401, 'Nur für die private Runde.');
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',').pop().trim();
+  const n = (tries.get(ip) || 0) + 1;
+  if (n > 10) return html(429, 'Zu viele Versuche. Warte 10 Minuten.');
+  let body = '';
+  req.on('data', d => { body += d; if (body.length > 500) req.destroy(); });
+  req.on('end', () => {
+    if (new URLSearchParams(body).get('code')?.trim() !== CODE) { tries.set(ip, n); return html(401, 'Der Code stimmt nicht.'); }
+    const secure = req.headers['x-forwarded-proto']?.startsWith('https') ? '; Secure' : '';
+    res.writeHead(303, { Location: '/', 'Set-Cookie': `watt=${PASS}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${secure}` });
+    res.end();
+  });
+}
+
 const solo = createGlobal({ send, rate, publicPlaylist, preview, norm, shuffle });
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -226,6 +254,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(ok ? 200 : 400, { 'Content-Type': TYPES['.html'] });
     return res.end(ok ? '<p>Spotify verbunden. Fenster schließen.</p><script>window.close()</script>' : '<p>Spotify-Login fehlgeschlagen.</p>');
   }
+  if (!allowed(req)) return gate(req, res);
   if (url.pathname.startsWith('/global/audio/')) return solo.audio(url.pathname.split('/').pop(), res);
   const file = path.join(PUB, path.normalize(url.pathname === '/' ? '/index.html' : url.pathname));
   if (!file.startsWith(PUB) || !TYPES[path.extname(file)] || !fs.existsSync(file)) { res.writeHead(404); return res.end('Nicht gefunden'); }
@@ -236,7 +265,7 @@ const server = http.createServer(async (req, res) => {
   fs.createReadStream(file, { start, end }).pipe(res);
 });
 
-new WebSocketServer({ server, maxPayload: 4096 }).on('connection', socket => {
+new WebSocketServer({ server, maxPayload: 4096, verifyClient: ({ req }) => allowed(req) }).on('connection', socket => {
   let room = null, player = null;
   socket.on('message', async raw => {
     try {
