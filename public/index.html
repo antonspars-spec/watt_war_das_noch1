@@ -342,7 +342,7 @@ function showLists(list) {
 function render(s) {
   const before = state?.phase; state = s;
   document.querySelectorAll('.pinout').forEach(e => e.textContent = s.pin);
-  const ranked = (p, i) => { const place = state.players.findIndex(q => q.score === p.score); const li = row(`${place + 1}. ${p.name} ${p.score ? ['🥇', '🥈', '🥉'][place] || '' : ''}`, p.score); if (p.name === s.me) li.className = 'me'; return li; };
+  const ranked = (p, i) => { const place = state.players.findIndex(q => q.score === p.score); const li = row(`${place + 1}. ${p.name} ${p.score ? ['🥇', '🥈', '🥉'][place] || '' : ''}`, p.score.toLocaleString('de-DE')); if (p.name === s.me) li.className = 'me'; return li; };
   if (s.phase === 'end') document.querySelectorAll('.players').forEach(o => o.replaceChildren(...s.players.map(ranked)));
   $('who').replaceChildren(...s.players.map(p => row(p.name, p.done ? '✓' : '…')));
   clearInterval(tick);
@@ -366,11 +366,11 @@ function render(s) {
     ready = false; go('end'); show('hostend', s.host); show('guestend', !s.host); scrollTo(0, 0);
     $('mine').replaceChildren(...s.history.map(h => {
       const a = h.answers.find(x => x.name === s.me);
-      return row(`${h.artist}: ${h.title} (du: ${a ? `${a.artist || '–'} / ${a.title || '–'}` : 'nichts'})`, '+' + (a?.points || 0) + (a?.bonus ? ` (inkl. ${a.bonus} Zeitbonus)` : ''));
+      return row(`${h.artist}: ${h.title} (du: ${a ? `${a.artist || '–'} / ${a.title || '–'}` : 'nichts'})`, '+' + (a?.points || 0).toLocaleString('de-DE') + (a?.bonus ? ` (inkl. ${a.bonus} Zeitbonus)` : ''));
     }));
     $('history').replaceChildren(...s.history.flatMap(h => {
       const t = document.createElement('h2'), o = document.createElement('ol'); t.textContent = `${h.artist}: ${h.title}`;
-      o.append(...h.answers.map(a => row(`${a.name}: ${a.artist || '–'} / ${a.title || '–'}`, '+' + a.points + (a.bonus ? ` (inkl. ${a.bonus} Zeitbonus)` : '')))); return [t, o];
+      o.append(...h.answers.map(a => row(`${a.name}: ${a.artist || '–'} / ${a.title || '–'}`, '+' + a.points.toLocaleString('de-DE') + (a.bonus ? ` (inkl. ${a.bonus} Zeitbonus)` : '')))); return [t, o];
     }));
     return;
   }
@@ -378,7 +378,7 @@ function render(s) {
   $('disc').classList.toggle('out', s.phase !== 'wait' && s.phase !== 'count'); $('discimg').classList.toggle('spin', s.phase === 'playing');
   if (s.song !== song) { song = s.song; $('artist').value = $('title').value = ''; }
   const open = ['playing', 'closing'].includes(s.phase), mine = s.players.find(p => p.name === s.me);
-  show('mybox', !!mine); $('myscore').textContent = mine?.score ?? 0;
+  show('mybox', !!mine); $('myscore').textContent = (mine?.score ?? 0).toLocaleString('de-DE');
   if (s.phase !== 'wait') music(false); else if (!s.song) music(true);
   $('head').textContent = s.phase === 'wait' && s.song ? 'Antworten sind drin' : ''; $('note').textContent = s.song ? `Platte ${s.song}` : ''; show('soon', s.phase === 'wait' && !s.song); show('pile', !(s.phase === 'wait' && !s.song));
   show('answer', open); $('buzz').disabled = !!mine?.done; $('buzzimg').src = `assets/buzzer${mine?.done ? 2 : 1}.webp`;
