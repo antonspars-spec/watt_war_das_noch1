@@ -79,6 +79,23 @@ h1{padding:36px 40px;font-size:clamp(26px,7vw,46px)}#logo{padding:14px 18px;font
 #buzz img{filter:drop-shadow(4px 8px 6px #0008)}
 .board{border:32px solid transparent;border-image:url(assets/tabelle.webp) 84 fill/32px;margin:8px 0}
 .scroll{max-height:50dvh;overflow-y:auto;padding:6px}.board li{background:#fbf6ecd9;padding:6px}
+/* Rahmen skalieren mit, Text bleibt innen */
+.b1,.b2,.b3,#status,#mybox{background:none;border:14px solid transparent;border-image:url(assets/button1.webp) 60 fill/14px;padding:4px 8px;height:auto;line-height:1.15;text-align:center;overflow-wrap:anywhere}
+.b2{border-image-source:url(assets/button2.webp)}.b3{border-image-source:url(assets/button3.webp)}
+h1,#logo{background:none;border:solid transparent;border-image:url(assets/schild.webp) 110 fill}
+h1{border-width:28px;border-image-width:28px;padding:6px 10px;max-width:100%;overflow-wrap:anywhere}
+#logo{border-width:14px;border-image-width:14px;padding:2px 6px}
+.row{grid-template-columns:1fr}
+[data-v=lobby]:not([hidden]){display:grid;grid-auto-flow:row;grid-template-columns:1fr 1fr;grid-template-rows:auto;column-gap:12px}
+[data-v=lobby] .pick{background:none;border:0;box-shadow:none;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:10px;align-self:stretch;width:100%}
+.pick span{display:block;width:100%;min-height:80px;align-content:center}
+#status{min-width:150px;max-width:56%;font-size:26px}#status h2{font-family:'Amatic SC',cursive;font-size:28px;margin:0}
+#mybox{min-width:120px;max-width:40%;font-size:22px}#mybox b{font-size:32px}
+[data-v=game]{padding-top:160px}
+#start{filter:drop-shadow(0 0 8px #fff) drop-shadow(0 0 4px #fff)}
+.pile .sl,#disc img{filter:drop-shadow(4px 6px 6px #0009)}
+#count>*{grid-area:1/1}#count img{width:min(85vmin,85vw)}
+#count b{z-index:1;font-family:'Permanent Marker',cursive;font-weight:400;color:#fff;text-shadow:4px 4px 8px #000,0 0 14px #000;font-size:28vmin}
 </style>
 </head>
 <body>
@@ -87,8 +104,8 @@ h1{padding:36px 40px;font-size:clamp(26px,7vw,46px)}#logo{padding:14px 18px;font
 <section data-v="splash"><img class="ball" src="assets/kugl.webp" alt=""><div><h1>Watt war datt gleich nochmal…</h1></div>
  <div class="icons"><button class="icon" id="enter"><img src="assets/play1.webp" alt="">Rein da</button></div></section>
 <section data-v="lobby" hidden>
- <button class="b1" id="create">HOSTEN UND SPIELEN</button><img class="hero" src="assets/raum.webp" alt="">
- <button class="b1" id="goJoin">MITSPIELEN</button><img class="hero" src="assets/raten.webp" alt=""></section>
+ <button class="pick" id="create"><span class="b1">HOSTEN UND SPIELEN</span><img class="hero" src="assets/raum.webp" alt=""></button>
+ <button class="pick" id="goJoin"><span class="b1">MITSPIELEN</span><img class="hero" src="assets/raten.webp" alt=""></button></section>
 <section data-v="join" hidden><img class="hero" src="assets/raten.webp" alt="">
  <input id="pin" inputmode="numeric" maxlength="4" placeholder="Raum-PIN" aria-label="Raum-PIN"><input id="name" maxlength="18" placeholder="Dein Name" aria-label="Dein Name">
  <button class="b1" id="join">Lass mal raten</button></section>
@@ -112,7 +129,7 @@ h1{padding:36px 40px;font-size:clamp(26px,7vw,46px)}#logo{padding:14px 18px;font
 <section data-v="waiting" hidden><img class="hero" src="assets/raten.webp" alt=""><h2>Auf Host warten…</h2></section>
 <p id="msg" role="alert" hidden></p>
 </main>
-<div class="over" id="count" hidden><b></b></div>
+<div class="over" id="count" hidden><b></b><img class="spin" src="assets/vinyl.webp" alt=""></div>
 <div class="over" id="nc" hidden><img src="assets/notconect.webp" alt="Keine Verbindung: Der Raum ist noch nicht offen."></div>
 <button class="tool" id="home" aria-label="Zur Lobby" hidden><img src="assets/home.webp" alt=""><span class="cap">Home</span></button>
 <button class="tool" id="sound" aria-label="Titelmusik an oder aus" hidden><img src="assets/box_laut.webp" alt=""><span class="cap">Sound</span></button>
@@ -218,11 +235,11 @@ function render(s) {
     ready = false; go('end'); show('hostend', s.host); show('guestend', !s.host); scrollTo(0, 0);
     $('mine').replaceChildren(...s.history.map(h => {
       const a = h.answers.find(x => x.name === s.me);
-      return row(`${h.artist}: ${h.title} (du: ${a ? `${a.artist || '–'} / ${a.title || '–'}` : 'nichts'})`, '+' + (a?.points || 0));
+      return row(`${h.artist}: ${h.title} (du: ${a ? `${a.artist || '–'} / ${a.title || '–'}` : 'nichts'})`, '+' + (a?.points || 0) + (a?.bonus ? ' (inkl. 2 Zeitbonus)' : ''));
     }));
     $('history').replaceChildren(...s.history.flatMap(h => {
       const t = document.createElement('h2'), o = document.createElement('ol'); t.textContent = `${h.artist}: ${h.title}`;
-      o.append(...h.answers.map(a => row(`${a.name}: ${a.artist || '–'} / ${a.title || '–'}`, '+' + a.points))); return [t, o];
+      o.append(...h.answers.map(a => row(`${a.name}: ${a.artist || '–'} / ${a.title || '–'}`, '+' + a.points + (a.bonus ? ' (inkl. 2 Zeitbonus)' : '')))); return [t, o];
     }));
     return;
   }
@@ -234,7 +251,7 @@ function render(s) {
   if (s.phase !== 'wait') music(false); else if (!s.song) music(true);
   $('head').textContent = s.phase === 'wait' ? (s.song ? 'Antworten sind drin' : 'Gleich geht’s los') : `Platte ${s.song}`;
   show('answer', open); $('buzz').disabled = !!mine?.done; $('buzzimg').src = `assets/buzzer${mine?.done ? 2 : 1}.webp`;
-  $('info').textContent = open && mine?.done ? 'Abgegeben. Warten auf die anderen…' : '';
+  $('info').textContent = open && mine?.done ? 'Abgegeben. Warten auf die anderen…' : s.phase === 'wait' && s.song && s.fast ? `Zeitbonus +2 für ${s.fast}` : '';
   show('start', s.host && s.phase === 'wait'); $('start').textContent = s.song ? 'Nächste Platte' : 'Start';
   let left = s.left, rest = s.gameLeft;
   const step = () => {
