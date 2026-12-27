@@ -1,11 +1,12 @@
 
 
+
 <!doctype html>
 <html lang="de">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Watt war datt gleich nochmal…</title>
-<link href="https://fonts.googleapis.com/css2?family=Denk+One&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Amatic+SC:wght@700&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#12081e;--bg2:#1e0d33;--paper:#fbf6ec;--ink:#1a1026;--plum:#3b0d59;--neon:#e879f9}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -61,6 +62,23 @@ input,select{border-radius:999px!important;padding:11px 16px;margin:4px 0}button
 #status{position:absolute;left:8px;top:calc(60px + env(safe-area-inset-top,0px));text-align:left;max-width:60%}#status h2{margin:0}
 #mybox{position:absolute;right:8px;top:calc(60px + env(safe-area-inset-top,0px));min-width:100px;background:var(--paper);border:2px solid var(--ink);border-radius:14px;box-shadow:3px 3px 0 var(--ink);padding:6px 10px;font-size:13px}#mybox b{display:block;font-size:28px;color:var(--plum)}
 [data-v=game]{padding-top:72px}
+h1,h2,#logo{font-family:'Permanent Marker',cursive;color:#000}
+body,h1,h2,b,.big,button,.btn,.primary,.card .icon,.icon{color:#000}
+button,.btn,summary,label,#info,#loaded,.cap,#status,#mybox{font-family:'Amatic SC',cursive;font-weight:700;font-size:22px}
+input,select{font:16px 'Space Grotesk',sans-serif}
+h1,#logo{background:url(assets/schild.webp) center/100% 100%;border:0;box-shadow:none;filter:drop-shadow(0 0 10px #fff8c8) drop-shadow(0 0 4px #fff8c8)}
+h1{padding:36px 40px;font-size:clamp(26px,7vw,46px)}#logo{padding:14px 18px;font-size:14px}
+.b1,.b2,.b3{background:url(assets/button1.webp) center/100% 100%;border:0;border-radius:0;box-shadow:none;padding:14px 22px;min-height:58px;filter:drop-shadow(2px 3px 2px #0006)}
+.b2{background-image:url(assets/button2.webp)}.b3{background-image:url(assets/button3.webp)}
+.tool{width:54px;text-align:center}.tool img{margin:auto}.cap{display:block;line-height:1;font-size:20px}#home{right:66px}
+[data-v=lobby] .hero{align-self:start}[data-v=lobby] button{align-self:end;font-size:24px;padding:14px 8px}
+.sprow{display:flex;align-items:center;gap:6px}.sprow img{width:38px;height:38px;object-fit:contain;filter:sepia(.5) drop-shadow(2px 2px 1px #0006)}.sprow .btn{flex:1;display:grid;place-items:center}
+#status,#mybox{top:calc(84px + env(safe-area-inset-top,0px));background:url(assets/button1.webp) center/100% 100%;border:0;border-radius:0;box-shadow:none;padding:14px 22px;text-align:center;line-height:1.1}
+#status h2{font-size:17px}#mybox b{font-size:26px}
+[data-v=game]{padding-top:120px}
+#buzz img{filter:drop-shadow(4px 8px 6px #0008)}
+.board{border:32px solid transparent;border-image:url(assets/tabelle.webp) 84 fill/32px;margin:8px 0}
+.scroll{max-height:50dvh;overflow-y:auto;padding:6px}.board li{background:#fbf6ecd9;padding:6px}
 </style>
 </head>
 <body>
@@ -69,35 +87,35 @@ input,select{border-radius:999px!important;padding:11px 16px;margin:4px 0}button
 <section data-v="splash"><img class="ball" src="assets/kugl.webp" alt=""><div><h1>Watt war datt gleich nochmal…</h1></div>
  <div class="icons"><button class="icon" id="enter"><img src="assets/play1.webp" alt="">Rein da</button></div></section>
 <section data-v="lobby" hidden>
- <img class="hero" src="assets/raten.webp" alt=""><button id="goJoin">Raten</button>
- <img class="hero" src="assets/raum.webp" alt=""><button id="create">Musikzimmer öffnen</button></section>
+ <button class="b1" id="create">HOSTEN UND SPIELEN</button><img class="hero" src="assets/raum.webp" alt="">
+ <button class="b1" id="goJoin">MITSPIELEN</button><img class="hero" src="assets/raten.webp" alt=""></section>
 <section data-v="join" hidden><img class="hero" src="assets/raten.webp" alt="">
  <input id="pin" inputmode="numeric" maxlength="4" placeholder="Raum-PIN" aria-label="Raum-PIN"><input id="name" maxlength="18" placeholder="Dein Name" aria-label="Dein Name">
- <button class="primary" id="join">Lass mal raten</button></section>
+ <button class="b1" id="join">Lass mal raten</button></section>
 <section data-v="setup" hidden><img class="hero" src="assets/raum.webp" alt="">
  <div class="big">PIN <span class="pinout"></span></div>
  <input id="hostname" maxlength="18" placeholder="Dein Name" aria-label="Dein Name">
- <div class="row"><a class="btn" id="spotify" target="_blank">Spotify verbinden</a><button id="konserve">Konserve</button></div>
+ <div class="row"><div class="sprow"><img src="assets/spotify_black_logo_icon_147079.webp" alt=""><a class="btn b1" id="spotify" target="_blank">Spotify verbinden</a></div><button class="b1" id="konserve">Konserve</button></div>
  <div id="lists" aria-label="Deine Spotify-Playlists" hidden></div>
- <input id="url" placeholder="Playlist-Link" aria-label="Playlist-Link"><button id="load">Playlist laden</button><p id="loaded"></p>
+ <input id="url" placeholder="Playlist-Link" aria-label="Playlist-Link"><button class="b1" id="load">Playlist laden</button><p id="loaded"></p>
  <label>Spielzeit<select id="minutes"><option value="3">3 Minuten</option><option value="5">5 Minuten</option><option value="10" selected>10 Minuten</option><option value="15">15 Minuten</option><option value="20">20 Minuten</option></select></label>
- <p><button class="primary" id="open">Musikzimmer erstellen</button></p></section>
+ <p><button class="b3" id="open">Musikzimmer erstellen</button></p></section>
 <section data-v="game" hidden><div id="status"><h2 id="head"></h2><div>PIN <b class="pinout"></b><br>Restzeit <b id="gametime"></b></div></div>
  <div class="pile" id="pile"><div id="disc"><img id="discimg" src="assets/vinyl.webp" alt=""></div></div>
  <div class="big" id="time"></div>
  <form id="answer"><input id="artist" placeholder="Interpret" aria-label="Interpret" autocomplete="off"><input id="title" placeholder="Songtitel" aria-label="Songtitel" autocomplete="off">
   <button id="buzz" aria-label="Buzzern"><img id="buzzimg" src="assets/buzzer1.webp" alt="Buzzer"></button></form>
- <p id="info"></p><button class="primary" id="start">Start</button><ol id="who"></ol></section>
-<section data-v="end" hidden><img class="hero" src="assets/wecker.webp" alt=""><h2>Zeit ist um!</h2><ol class="players"></ol><h2>Deine Ergebnisse</h2><ol id="mine"></ol><details><summary>Alle Antworten</summary><div id="history"></div></details>
- <div id="hostend"><button class="primary" id="again">Nochmal starten</button> <button id="close">Zurück zur Lobby</button></div>
- <div id="guestend"><button class="primary" id="ready">Bereitmachen</button> <button id="leave">Zurück zum Start</button></div></section>
+ <p id="info"></p><button class="b2" id="start">Start</button><ol id="who" hidden></ol></section>
+<section data-v="end" hidden><img class="hero" src="assets/wecker.webp" alt=""><div class="board"><div class="scroll"><h2>Zeit ist um!</h2><h2>Rangliste</h2><ol class="players"></ol><h2>Deine Ergebnisse</h2><ol id="mine"></ol><details><summary>Alle Antworten</summary><div id="history"></div></details></div></div>
+ <div id="hostend"><button class="b1" id="again">Nochmal starten</button> <button class="b3" id="close">Zurück zur Lobby</button></div>
+ <div id="guestend"><button class="b1" id="ready">Bereitmachen</button> <button class="b3" id="leave">Zurück zum Start</button></div></section>
 <section data-v="waiting" hidden><img class="hero" src="assets/raten.webp" alt=""><h2>Auf Host warten…</h2></section>
 <p id="msg" role="alert" hidden></p>
 </main>
 <div class="over" id="count" hidden><b></b></div>
 <div class="over" id="nc" hidden><img src="assets/notconect.webp" alt="Keine Verbindung: Der Raum ist noch nicht offen."></div>
-<button class="tool" id="home" aria-label="Zur Lobby" hidden><img src="assets/home.webp" alt=""></button>
-<button class="tool" id="sound" aria-label="Titelmusik an oder aus" hidden><img src="assets/box_laut.webp" alt=""></button>
+<button class="tool" id="home" aria-label="Zur Lobby" hidden><img src="assets/home.webp" alt=""><span class="cap">Home</span></button>
+<button class="tool" id="sound" aria-label="Titelmusik an oder aus" hidden><img src="assets/box_laut.webp" alt=""><span class="cap">Sound</span></button>
 <div id="mybox" hidden>Deine Punkte<b id="myscore">0</b></div>
 <audio id="theme" src="audio/Liegt_ma_auf_der_Zungn.mp3" loop></audio><audio id="clip"></audio>
 <audio id="tuba" src="audio/tuba.mp3" preload="auto"></audio>
@@ -112,7 +130,8 @@ const note = t => { $('msg').textContent = t; show('msg', true); clearTimeout(no
 const send = m => ws?.readyState === 1 ? ws.send(JSON.stringify(m)) : note('Keine Verbindung, gleich nochmal versuchen.');
 const music = on => { if (on && !muted) theme.play().catch(() => {}); else theme.pause(); };
 const stop = () => { sp?.pause(); clip.pause(); };
-const buzz = () => send({ type: 'buzz', artist: $('artist').value, title: $('title').value });
+const filled = () => ($('artist').value + $('title').value).trim();
+const buzz = () => filled() && send({ type: 'buzz', artist: $('artist').value, title: $('title').value });
 // Countdown: läuft einmal pro Song lokal durch, mit Tönen
 let ac, counting = [];
 document.addEventListener('pointerdown', () => { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); });
@@ -258,7 +277,7 @@ $('load').onclick = () => load(false); $('konserve').onclick = () => load(true);
 $('open').onclick = () => { if (state?.connected) { startPlayer(); sp?.activateElement(); } send({ type: 'open', name: $('hostname').value, minutes: $('minutes').value }); };
 // Der Klick auf Start schaltet den Ton auf dem Host-Gerät frei (Autoplay)
 $('start').onclick = () => { if (state.connected) { startPlayer(); sp?.activateElement(); } clip.src = theme.src; clip.play().catch(() => {}); clip.pause(); send({ type: 'start' }); };
-$('answer').onsubmit = e => { e.preventDefault(); if (!state?.host) { $('tuba').currentTime = 0; $('tuba').play().catch(() => {}); } buzz(); };
+$('answer').onsubmit = e => { e.preventDefault(); if (!filled()) return note('Erst Interpret oder Songtitel eintippen.'); if (!state?.host) { $('tuba').currentTime = 0; $('tuba').play().catch(() => {}); } buzz(); };
 $('artist').enterKeyHint = 'next';
 $('artist').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('title').focus(); } };
 $('spotify').onclick = () => { if (!state?.connected && !$('spotify').href) note('Spotify ist auf dem Server noch nicht eingerichtet.'); };
