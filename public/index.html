@@ -100,6 +100,18 @@ h1{border-width:28px;border-image-width:28px;padding:6px 10px;max-width:100%;ove
 .b1,.b2,.b3{font-size:18px;border-width:10px;border-image-width:10px;padding:2px 8px;min-height:0;width:fit-content;max-width:230px;margin:4px auto;overflow-wrap:normal}
 .row{justify-items:center}.sprow{width:fit-content;max-width:100%}
 .pick span.b1{width:100%;max-width:170px;min-height:64px;font-size:20px;padding:2px}
+/* größere Knöpfe und Schilder */
+.b1,.b2,.b3{font-size:24px;border-width:16px;border-image-width:16px;padding:6px 18px;min-width:190px;max-width:300px}
+.pick span.b1{min-width:0;max-width:210px;min-height:82px;font-size:25px;padding:2px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.modes button{background:none;border:0;box-shadow:none;padding:4px;display:flex;flex-direction:column;align-items:center;gap:6px;opacity:.7}
+.modes button[aria-pressed=true]{opacity:1;filter:drop-shadow(0 0 8px #fff) drop-shadow(0 0 5px #fff)}
+.modes img{height:110px;max-width:100%;object-fit:contain}.modes span.b1{min-width:0;width:100%}
+h1{border-width:48px;border-image-width:48px;font-size:clamp(32px,9vw,58px);padding:8px 6px;margin:8px 0;width:100%}
+#logo{border-width:24px;border-image-width:24px;font-size:20px;padding:2px 8px;max-width:calc(100% - 140px)}
+main{padding-top:130px}
+#status,#mybox{top:calc(130px + env(safe-area-inset-top,0px))}
+[data-v=game]{padding-top:150px}
 </style>
 </head>
 <body>
@@ -120,7 +132,10 @@ h1{border-width:28px;border-image-width:28px;padding:6px 10px;max-width:100%;ove
  <div id="lists" aria-label="Deine Spotify-Playlists" hidden></div>
  <input id="url" placeholder="Playlist-Link" aria-label="Playlist-Link"><button class="b1" id="load">Playlist laden</button><p id="loaded"></p>
  <label>Spielzeit<select id="minutes"><option value="3">3 Minuten</option><option value="5">5 Minuten</option><option value="10" selected>10 Minuten</option><option value="15">15 Minuten</option><option value="20">20 Minuten</option></select></label>
- <label>Wo spielt ihr?<select id="mode"><option value="local">Lokal: ein Raum, Musik vom Host-Gerät</option><option value="global">Global: jeder hört auf dem eigenen Gerät</option></select></label>
+ <input type="hidden" id="mode" value="local">
+ <div class="modes" role="group" aria-label="Wo spielt ihr?">
+  <button type="button" data-mode="local" aria-pressed="true"><img src="assets/lokal.webp" alt=""><span class="b1">Lokal</span></button>
+  <button type="button" data-mode="global" aria-pressed="false"><img src="assets/global.webp" alt=""><span class="b1">Global</span></button></div>
  <p><button class="b3" id="open">Musikzimmer erstellen</button></p></section>
 <section data-v="game" hidden><div id="status"><h2 id="head"></h2><div>PIN <b class="pinout"></b><br>Restzeit <b id="gametime"></b></div></div>
  <div class="pile" id="pile"><div id="disc"><img id="discimg" src="assets/vinyl.webp" alt=""></div></div>
@@ -152,6 +167,10 @@ const note = t => { $('msg').textContent = t; show('msg', true); clearTimeout(no
 const send = m => ws?.readyState === 1 ? ws.send(JSON.stringify(m)) : note('Keine Verbindung, gleich nochmal versuchen.');
 const music = on => { if (on && !muted) theme.play().catch(() => {}); else theme.pause(); };
 const unlock = () => { clip.src = theme.src; clip.play().catch(() => {}); clip.pause(); };
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+  $('mode').value = b.dataset.mode;
+  document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
 const stop = () => { sp?.pause(); clip.pause(); };
 const filled = () => ($('artist').value + $('title').value).trim();
 const buzz = () => filled() && send({ type: 'buzz', artist: $('artist').value, title: $('title').value });
