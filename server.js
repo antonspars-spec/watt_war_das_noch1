@@ -38,7 +38,7 @@ function oneShort(guess, truth) {
   const g = words(guess).join(' '), t = words(truth);
   return t.length > 1 && t.some((_, i) => t.filter((_, j) => j !== i).join(' ') === g);
 }
-function rate(artist, title, artists, truth) {
+function rateTitle(artist, title, artists, truth) {
   const titleOk = exact(title, truth), titleShort = oneShort(title, truth);
   const titleGood = titleOk || titleShort || within(errors(title, truth), 0.2);
   if (!titleGood && !within(errors(title, truth), 0.4)) return 0;
@@ -53,6 +53,17 @@ function rate(artist, title, artists, truth) {
   const artistNear = matched > 0 || wordShort || artists.some(a => oneShort(artist, a) || within(errors(artist, a), 0.4) || given.some(g => within(errors(g, a), 0.4)));
   if (titleGood) return artistNear || titleOk ? 3 : 2;
   return artistNear ? 2 : 1;
+}
+
+// Zusätze (Version, Remix, Edit, Remaster …) zählen nicht. Echte Klammerteile im Titel darf man mitschreiben.
+const EXTRA = /[([][^)\]]*(version|remix|mix|edit|remaster|live|mono|stereo|feat)[^)\]]*[)\]]/gi;
+function rate(artist, title, artists, truth) {
+  const full = String(truth).replace(EXTRA, ' ').replace(/ [-–] .*$/, '').replace(/[()[\]]/g, ' ');
+  const points = Math.max(rateTitle(artist, title, artists, truth), rateTitle(artist, title, artists, full));
+  if (points) return points;
+  // Titel falsch, aber ein Interpret richtig: halber Punkt
+  const given = String(artist || '').split(/\s*(?:,|&|\/|\+|;| und | and | feat\.? | ft\.? | x )\s*/i).filter(Boolean);
+  return artists.some(a => exact(artist, a) || given.some(g => exact(g, a))) ? 0.5 : 0;
 }
 
 // ---- Spotify (PKCE, wie beim Disco-Bingo) ----
