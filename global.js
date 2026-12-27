@@ -118,6 +118,12 @@ export function createGlobal({ send, rate, publicPlaylist, preview, norm, shuffl
         if (!g) games.set(id, g = { queue: shuffle([...await songs()]), back: shuffle([...HITS]), results: [], total: 0, created: Date.now() });
         return next(ws, g);
       }
+      if (m.type === 'gdel') { // löscht nur den eigenen Eintrag (Geräte-ID)
+        const t = await readTable(), k = Object.keys(t).find(x => t[x].id === id);
+        games.delete(id);
+        if (k) { delete t[k]; await writeTable(t); }
+        return top(ws, id);
+      }
       const g = games.get(id);
       if (!g) return send(ws, { type: 'glost' });
       if (m.type === 'gnext') return next(ws, g);
