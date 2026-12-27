@@ -284,7 +284,7 @@ function showLists(list) {
 function render(s) {
   const before = state?.phase; state = s;
   document.querySelectorAll('.pinout').forEach(e => e.textContent = s.pin);
-  const ranked = (p, i) => { const li = row(`${i + 1}. ${p.name}`, p.score); if (p.name === s.me) li.className = 'me'; return li; };
+  const ranked = (p, i) => { const place = state.players.findIndex(q => q.score === p.score); const li = row(`${place + 1}. ${p.name} ${p.score ? ['🥇', '🥈', '🥉'][place] || '' : ''}`, p.score); if (p.name === s.me) li.className = 'me'; return li; };
   if (s.phase === 'end') document.querySelectorAll('.players').forEach(o => o.replaceChildren(...s.players.map(ranked)));
   $('who').replaceChildren(...s.players.map(p => row(p.name, p.done ? '✓' : '…')));
   clearInterval(tick);
