@@ -160,16 +160,69 @@ body [data-v=lobby]:not([hidden]){min-height:calc(100dvh - 150px)}
 .modes{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px}.modes button{min-width:0;padding:0}body .modes span.b1.b1{width:100%}
 .pick span.b1{order:2}.pick img.hero{filter:drop-shadow(5px 8px 7px #0009)}
 .pick{justify-content:center!important}
+
+/* ---- Kellerkneipe 70er ---- */
+#grime{position:fixed;inset:0;z-index:-1;pointer-events:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%27220%27%20height%3D%27220%27%3E%3Cfilter%20id%3D%27n%27%3E%3CfeTurbulence%20type%3D%27fractalNoise%27%20baseFrequency%3D%27.8%27%20numOctaves%3D%273%27%20stitchTiles%3D%27stitch%27/%3E%3CfeColorMatrix%20values%3D%270%200%200%200%20.08%200%200%200%200%20.07%200%200%200%200%20.05%200%200%200%20.9%20-.28%27/%3E%3C/filter%3E%3Crect%20width%3D%27220%27%20height%3D%27220%27%20filter%3D%27url%28%23n%29%27/%3E%3C/svg%3E"),repeating-linear-gradient(47deg,#0000 0 7px,#1a0f0822 7px 8px),repeating-linear-gradient(-43deg,#0000 0 11px,#1a0f081a 11px 12px),radial-gradient(ellipse at 18% 22%,#3b2a1055,#0000 32%),radial-gradient(ellipse at 85% 70%,#2b1a0860,#0000 38%),radial-gradient(ellipse at 50% 42%,#b9862c26 20%,#04151399 75%,#020807e6)}
+body main{max-width:430px;margin:0 auto;box-sizing:border-box;padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right));padding-bottom:env(safe-area-inset-bottom)}
+#logo,h1{rotate:-1.5deg;filter:drop-shadow(0 0 10px #ffb84d88) drop-shadow(0 8px 8px #000c) sepia(.3) contrast(1.1)}
+h1{rotate:-2deg;font-size:clamp(20px,6.5vw,28px)}
+.tool{min-height:44px;filter:drop-shadow(0 4px 3px #000b) sepia(.4) contrast(1.15)}.cap{color:#f1e3c2;text-shadow:0 2px 3px #000}
+body .b1.b1,body .b2,body .b3,#status,#mybox{filter:drop-shadow(0 5px 3px #000b) sepia(.25) contrast(1.08)}
+button:active{translate:0 3px}
+/* Start */
+[data-v=splash]:not([hidden]){display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:calc(100dvh - 40px)}
+.ball{transform-origin:top center}
+body #enter{min-width:96px;min-height:96px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 14px;border-radius:18px;background:#1b100acc;color:#f1e3c2;border:2px solid #6b4a27;box-shadow:0 6px 0 #0a0503,0 10px 14px #000a}
+body #enter:active{box-shadow:inset 0 4px 10px #000,0 2px 0 #0a0503}
+/* Lobby */
+body [data-v=lobby]:not([hidden]){display:flex;flex-direction:column;gap:14px;min-height:calc(100dvh - 130px - env(safe-area-inset-bottom))}
+.stage{flex:1;position:relative;display:grid;grid-template-columns:1fr 1fr;align-items:end}
+.stage figure{margin:0;padding-bottom:8px;background:radial-gradient(ellipse 45% 14px at 50% calc(100% - 10px),#000b,#0000);animation:bob 4s ease-in-out infinite}.stage figure+figure{animation-delay:-2s}
+body .stage img.hero{width:100%;height:27dvh;object-fit:contain;filter:sepia(.3) contrast(1.2) saturate(.8) drop-shadow(5px 8px 6px #000a)}
+.stage i{position:absolute;font:normal 30px serif;color:#f1e3c2;text-shadow:2px 3px 3px #000;left:8%;top:22%;animation:bob 3s ease-in-out infinite}.stage i+i{left:47%;top:10%;animation-delay:-1s}.stage i+i+i{left:86%;top:28%;animation-delay:-2s}
+@keyframes bob{50%{translate:0 -8px}}
+body [data-v=lobby] button.pick{flex:none;width:100%;min-height:66px;margin:0;opacity:1;font:700 27px 'Amatic SC',cursive;color:#1a0f08;background:linear-gradient(#e8d6ac,#c3a976);border:5px solid #3a2413;border-radius:6px;box-shadow:inset 0 2px 0 #fff6,inset 0 -5px 8px #6b3f1a88,0 7px 0 #170c05,0 12px 14px #000a}
+body [data-v=lobby] button.host{background:linear-gradient(#d9793d,#a84a20);min-height:76px;font-size:31px}
+body [data-v=lobby] button.pick:active{translate:0 5px;box-shadow:inset 0 4px 10px #0009,0 2px 0 #170c05}
+/* Eingaben als Pergament */
+body input:not([type=hidden]),body select{font-size:16px;min-height:48px;border-radius:6px;border:3px solid #3a2413;color:#1a0f08;background:radial-gradient(ellipse at 12% 30%,#8a5a2555,#0000 40%),radial-gradient(ellipse at 88% 80%,#6b3f1a66,#0000 35%),#dcc89c;box-shadow:inset 0 2px 9px #4a2c1299,0 3px 5px #000a}
+body input::placeholder{color:#4a3520}
+body :is(input,select,button):focus-visible{outline:4px solid #ffb020;outline-offset:2px}
+body [data-v=join]:not([hidden]){display:flex;flex-direction:column;gap:12px;min-height:calc(100dvh - 140px)}
+body #join.b1{margin:auto auto 18px;box-shadow:0 7px 0 #170c05}
+/* Einrichten */
+body [data-v=setup] :is(input:not([type=hidden]),select){min-height:40px;margin:2px 0}
+[data-v=setup] .big{background:linear-gradient(#0000 88%,#f1e3c299 0 93%,#0000 0) center/70% 100% no-repeat}
+[data-v=setup] label{color:#f1e3c2;text-shadow:0 2px 3px #000}
+body .modes button[aria-pressed=true]{opacity:1;filter:drop-shadow(0 0 9px #ffa028)}body .modes button[aria-pressed=false]{opacity:.65;filter:grayscale(.8)}
+/* Spiel */
+body:has([data-v=game]:not([hidden]))::after{content:"";position:fixed;inset:0 0 auto;height:calc(94px + env(safe-area-inset-top));background:linear-gradient(#0a1817f2 75%,#0a181700);z-index:1}
+body:has([data-v=game]:not([hidden])) :is(#logo,.tool){position:fixed;z-index:2}
+body #logo{width:164px;height:88px;padding:12px 24px;font-size:12px}
+body #status,body #status.b1,body #mybox{height:94px;top:calc(98px + env(safe-area-inset-top));font-size:20px}
+#status h2{font-size:16px}#mybox b{font-size:30px}
+body [data-v=game]:not([hidden]){display:flex;flex-direction:column;padding-top:104px;min-height:calc(100dvh - 130px)}
+#pile{flex:none;aspect-ratio:2/1;width:min(100%,360px);height:auto;margin-inline:auto;background:radial-gradient(ellipse 45% 12px at 35% 96%,#000b,#0000)}
+#answer{margin-top:auto;display:flex;flex-direction:column;gap:6px;align-items:stretch}
+body #answer input{width:100%;box-sizing:border-box;margin:0}
+body #buzz{align-self:center;border-radius:50%;margin-bottom:6px}body #buzz img{width:104px;filter:drop-shadow(0 7px 4px #000c)}
+body #buzz:active{translate:0 3px;box-shadow:inset 0 5px 12px #000b}
+#answer:has(#artist:placeholder-shown):has(#title:placeholder-shown) #buzz img,#buzz:disabled img{filter:grayscale(.85) brightness(.65)}
+body input:not([type=hidden]),body select{border-radius:6px!important}
+[data-v=splash] .ball{width:110px}body [data-v=splash]:not([hidden]){min-height:0;height:calc(100dvh - 134px);justify-content:space-evenly}[data-v=splash] h1{width:min(100%,300px)}
+body [data-v=lobby]:not([hidden]){min-height:calc(100dvh - 164px)}
+body #buzz img{width:88px}body [data-v=game]:not([hidden]){min-height:calc(100dvh - 160px)}
+@media (prefers-reduced-motion:reduce){.ball,.stage figure,.stage i{animation:none!important}}
 </style>
 </head>
 <body>
 <div id="logo" hidden>Watt war datt gleich nochmal…</div>
 <main>
 <section data-v="splash"><img class="ball" src="assets/kugl.webp" alt=""><div><h1>Watt war datt gleich nochmal…</h1></div>
- <div class="icons"><button class="icon" id="enter"><img src="assets/play1.webp" alt="">Rein da</button></div></section>
+ <div class="icons"><button class="icon" id="enter"><img src="assets/play1.webp" alt=""><span>REIN DA</span></button></div></section>
 <section data-v="lobby" hidden>
- <button class="pick" id="create"><span class="b1">HOSTEN UND SPIELEN</span><img class="hero" src="assets/raum.webp" alt=""></button>
- <button class="pick" id="goJoin"><span class="b1">MITSPIELEN</span><img class="hero" src="assets/raten.webp" alt=""></button></section>
+ <div class="stage"><i>♪</i><i>♫</i><i>♪</i><figure onclick="document.getElementById('create').click()"><img class="hero" src="assets/raum.webp" alt=""></figure><figure onclick="document.getElementById('goJoin').click()"><img class="hero" src="assets/raten.webp" alt=""></figure></div>
+ <button class="pick host" id="create">HOSTEN UND SPIELEN</button><button class="pick" id="goJoin">MITSPIELEN</button></section>
 <section data-v="join" hidden><img class="hero" src="assets/raten.webp" alt="">
  <input id="pin" inputmode="numeric" maxlength="4" placeholder="Raum-PIN" aria-label="Raum-PIN"><input id="name" maxlength="18" placeholder="Dein Name" aria-label="Dein Name">
  <button class="b1" id="join">Lass mal raten</button></section>
@@ -357,7 +410,7 @@ async function play({ uri, ms, url }) {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ uris: [uri], position_ms }) });
   if (!r.ok) note(`Spotify-Fehler ${r.status}`); else if (state?.phase !== 'playing') sp.pause();
 }
-$('enter').onclick = () => { theme.volume = 0.65; music(true); show('sound', true); go(new URLSearchParams(location.search).get('pin') ? 'join' : 'lobby'); };
+$('enter').onclick = () => { unlock(); theme.volume = 0.65; music(true); show('sound', true); go(new URLSearchParams(location.search).get('pin') ? 'join' : 'lobby'); };
 $('sound').onclick = () => { muted = !theme.paused; music(!muted); $('sound').firstElementChild.src = `assets/box_${muted ? 'stumm' : 'laut'}.webp`; };
 $('goJoin').onclick = () => go('join');
 $('create').onclick = () => send({ type: 'create' });
@@ -388,5 +441,5 @@ $('leave').onclick = () => { send({ type: 'leave' }); home('splash'); };
 const pin = new URLSearchParams(location.search).get('pin'); if (pin) $('pin').value = pin;
 connect();
 </script>
-</body>
+<div id="grime" aria-hidden="true"></div></body>
 </html>
