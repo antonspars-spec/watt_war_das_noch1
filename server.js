@@ -28,17 +28,31 @@ function distance(a, b) {
 }
 const hit = (guess, truth) => { const g = norm(guess), t = norm(truth); return !!g && !!t && distance(g, t) <= Math.floor(t.length / 5); };
 
-// ---- Punkte: Titel bis 3, Interpret bis 2. Ohne erkennbaren Titel 0. ----
+// ---- Punkte 0-5 ----
+const words = s => String(s || '').replace(/\(.*?\)|\[.*?\]| - .*$|\bfeat\.? .*$/gi, ' ').split(/\s+/).map(norm).filter(Boolean);
 const errors = (guess, truth) => { const g = norm(guess), t = norm(truth); return g && t ? { e: distance(g, t), n: t.length } : null; };
-const slack = (n, share) => n < 4 ? 0 : Math.max(1, Math.floor(n * share));
+const within = (x, share) => !!x && x.e <= (x.n < 4 ? 0 : Math.max(1, Math.floor(x.n * share)));
+const exact = (guess, truth) => errors(guess, truth)?.e === 0;
+// genau ein Wort fehlt, der Rest stimmt
+function oneShort(guess, truth) {
+  const g = words(guess).join(' '), t = words(truth);
+  return t.length > 1 && t.some((_, i) => t.filter((_, j) => j !== i).join(' ') === g);
+}
 function rate(artist, title, artists, truth) {
-  const t = errors(title, truth);
-  const tp = !t ? 0 : t.e === 0 ? 3 : t.e <= slack(t.n, 0.2) ? 2 : t.e <= slack(t.n, 0.4) ? 1 : 0;
-  if (!tp) return 0;
-  const found = artists.map(a => errors(artist, a)).filter(Boolean);
-  const part = artists.some(a => a.split(/\s+/).some(w => norm(w).length >= 4 && norm(w) === norm(artist)));
-  const ap = found.some(x => x.e === 0) ? 2 : part || found.some(x => x.e <= slack(x.n, 0.4)) ? 1 : 0;
-  return tp + ap;
+  const titleOk = exact(title, truth), titleShort = oneShort(title, truth);
+  const titleGood = titleOk || titleShort || within(errors(title, truth), 0.2);
+  if (!titleGood && !within(errors(title, truth), 0.4)) return 0;
+  const given = String(artist || '').split(/\s*(?:,|&|\/|\+|;| und | and | feat\.? | ft\.? | x )\s*/i).filter(Boolean);
+  const whole = exact(artist, artists.join(' '));
+  const matched = artists.filter(a => whole || exact(artist, a) || given.some(g => exact(g, a))).length;
+  const all = matched === artists.length;
+  const wordShort = artists.length === 1 && oneShort(artist, artists[0]);
+  if (titleOk && all) return 5;
+  if (titleShort && all) return 4;
+  if (titleOk && (wordShort || (artists.length > 1 && matched === artists.length - 1))) return 4;
+  const artistNear = matched > 0 || wordShort || artists.some(a => oneShort(artist, a) || within(errors(artist, a), 0.4) || given.some(g => within(errors(g, a), 0.4)));
+  if (titleGood) return artistNear || titleOk ? 3 : 2;
+  return artistNear ? 2 : 1;
 }
 
 // ---- Spotify (PKCE, wie beim Disco-Bingo) ----
@@ -137,11 +151,14 @@ function score(room) {
     const { artist, title, at } = p.answer;
     return { p, artist, title, at, points: rate(artist, title, artists, song.title) };
   }).sort((x, y) => y.points - x.points || x.at - y.at);
-  // Zeitbonus: schnellste Abgabe, die Punkte bekommt
-  const fast = answers.filter(x => x.points).sort((x, y) => x.at - y.at)[0];
-  for (const x of answers) { if (x === fast) x.points += 2; x.p.score += x.points; }
-  room.fast = fast?.p.name || null;
-  room.history.push({ title: song.title, artist: song.artists.join(', '), answers: answers.map(x => ({ name: x.p.name, artist: x.artist, title: x.title, bonus: x === fast, points: x.points })) });
+  // Zeitbonus nach Zeit statt Rang, nur ab 4 Punkten: bis 10 s +2, bis 20 s +1
+  for (const x of answers) {
+    const sec = (x.at - room.began) / 1000;
+    x.bonus = x.points < 4 ? 0 : sec <= 10 ? 2 : sec <= 20 ? 1 : 0;
+    x.points += x.bonus; x.p.score += x.points;
+  }
+  room.fast = answers.filter(x => x.bonus).length;
+  room.history.push({ title: song.title, artist: song.artists.join(', '), answers: answers.map(x => ({ name: x.p.name, artist: x.artist, title: x.title, bonus: x.bonus, points: x.points })) });
   if (Date.now() >= room.deadline || room.index + 1 >= room.songs.length) return finish(room);
   room.phase = 'wait'; publish(room);
   // Global: nächste Platte kommt von selbst
@@ -164,7 +181,7 @@ async function start(room) {
   }
   const first = room.n === 0;
   const go = () => {
-    room.phase = 'playing'; later(room, SONG, () => score(room)); publish(room);
+    room.began = Date.now(); room.phase = 'playing'; later(room, SONG, () => score(room)); publish(room);
     const msg = { type: 'play', uri: room.global ? null : song.uri, ms: song.ms, url };
     for (const ws of room.global ? sockets(room) : [room.host]) send(ws, msg);
   };
