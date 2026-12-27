@@ -6,7 +6,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Watt war datt gleich nochmal…</title>
-<link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Amatic+SC:wght@700&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Amatic+SC:wght@400;700&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#12081e;--bg2:#1e0d33;--paper:#fbf6ec;--ink:#1a1026;--plum:#3b0d59;--neon:#e879f9}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -221,6 +221,7 @@ h1::after,#logo::after{content:"CREATED BY ANTON";display:block;font:700 .62em/1
 .stage img.hero{max-height:21dvh}
 .board input{box-sizing:border-box}#gstat b{font-size:26px}#discimg.spin.rev{animation-direction:reverse}
 #gname{margin:4px 0}#gtop li span{overflow-wrap:anywhere}
+ol li{font:400 24px/1.15 'Amatic SC',cursive;align-items:center}ol li b{font:700 28px 'Amatic SC',cursive;white-space:nowrap}ol li.me{font-weight:700}
 </style>
 </head>
 <body>
@@ -234,7 +235,7 @@ h1::after,#logo::after{content:"CREATED BY ANTON";display:block;font:700 .62em/1
 <section data-v="global" hidden>
  <div id="gwho"><input id="gname" maxlength="18" placeholder="Dein Name" aria-label="Dein Name" autocomplete="nickname"></div>
  <h2 id="ghello" hidden></h2>
- <button class="b1" id="gstart">Spiel starten</button> <button class="b3" id="grename" hidden>Name ändern</button> <button class="b3" id="gdel" hidden>Mich löschen</button>
+ <button class="b1" id="gstart">Spiel starten</button> <button class="b3" id="grename" hidden>Name ändern</button> <button class="b3" id="gdel">Mich löschen</button>
  <div class="board"><div class="scroll"><h2>Ewige Tabelle</h2><ol id="gtop"></ol></div></div></section>
 <section data-v="gend" hidden><img class="hero" src="assets/wecker.webp" alt="">
  <div class="board"><div class="scroll"><h2 id="gsum"></h2><ol id="gmine"></ol></div></div>
@@ -467,7 +468,7 @@ const remember = () => { try { localStorage.setItem('watt-global', JSON.stringif
 remember();
 function gName(edit) {
   const known = !!me.name && !edit;
-  show('gwho', !known); show('ghello', known); show('grename', known); show('gdel', !!me.name);
+  show('gwho', !known); show('ghello', known); show('grename', known);
   $('ghello').textContent = `Moin ${me.name}!`; $('gname').value = me.name || '';
 }
 const gTop = () => send({ type: 'gtop', id: me.id });
@@ -545,10 +546,12 @@ const gDone = m => {
 const gNextSong = gNext;
 gNext = () => solo.final ? gDone(solo.final) : gNextSong();
 $('goGlobal').onclick = gPage;
+setInterval(() => { if (view === 'global' && ws?.readyState === 1) gTop(); }, 10000);
 $('gback').onclick = gPage;
 $('grename').onclick = () => { gName(true); $('gname').focus(); };
 let delSure = 0;
 $('gdel').onclick = () => {
+  if (!me.name) return note('Auf diesem Gerät ist noch kein Name gespeichert.');
   if (Date.now() - delSure > 4000) { delSure = Date.now(); return note('Nochmal tippen: Name und Punkte werden endgültig gelöscht.'); }
   if (ws?.readyState !== 1) return note('Keine Verbindung, gleich nochmal versuchen.');
   delSure = 0; send({ type: 'gdel', id: me.id }); me.name = ''; remember(); gName(); note('Du wirst aus der Tabelle gelöscht.');
