@@ -102,7 +102,7 @@ async function myPlaylists(token) {
 const sockets = room => [...new Set([room.host, ...[...room.players.values()].map(p => p.ws)])];
 function publish(room) {
   const list = [...room.players.values()].sort((a, b) => b.score - a.score);
-  const base = { type: 'state', pin: room.pin, phase: room.phase, song: room.n, fast: room.fast, left: Math.max(0, Math.ceil((room.ends - Date.now()) / 1000)),
+  const base = { type: 'state', pin: room.pin, phase: room.phase, song: room.n, fast: room.fast, global: room.global, left: Math.max(0, Math.ceil((room.ends - Date.now()) / 1000)),
     gameLeft: room.deadline ? Math.max(0, Math.ceil((room.deadline - Date.now()) / 1000)) : room.minutes * 60,
     history: room.phase === 'end' ? room.history : null,
     players: list.map(p => ({ name: p.name, score: p.score, done: !!p.answer })) };
@@ -135,6 +135,8 @@ function score(room) {
   room.history.push({ title: song.title, artist: song.artists.join(', '), answers: answers.map(x => ({ name: x.p.name, artist: x.artist, title: x.title, bonus: x === fast, points: x.points })) });
   if (Date.now() >= room.deadline || room.index + 1 >= room.songs.length) return finish(room);
   room.phase = 'wait'; publish(room);
+  // Global: nächste Platte kommt von selbst
+  if (room.global) later(room, 5, () => start(room).catch(() => finish(room)));
 }
 async function start(room) {
   if (room.phase !== 'wait' || room.busy) return;
@@ -142,19 +144,25 @@ async function start(room) {
   let song, url;
   try {
     // Songs ohne Hörprobe werden übersprungen
-    while ((song = room.songs[++room.index])) if (song.uri || (url = await preview(song).catch(() => null))) break;
+    while ((song = room.songs[++room.index])) if ((!room.global && song.uri) || (url = await preview(song).catch(() => null))) break;
   } finally { room.busy = false; }
+  if (room.phase !== 'wait') return;
   if (!song) { if (room.history.length) return finish(room); room.index = -1; throw new Error('Keine abspielbaren Songs gefunden.'); }
   for (const p of room.players.values()) p.answer = null;
   if (!room.deadline) { // Spielzeit läuft ab dem ersten Countdown
     room.deadline = Date.now() + room.minutes * 60000;
     room.clock = setTimeout(() => room.phase === 'wait' && finish(room), room.minutes * 60000);
   }
-  room.n++; room.phase = 'count'; publish(room);
-  later(room, 3.5, () => {
+  const first = room.n === 0;
+  const go = () => {
     room.phase = 'playing'; later(room, SONG, () => score(room)); publish(room);
-    send(room.host, { type: 'play', uri: song.uri, ms: song.ms, url });
-  });
+    const msg = { type: 'play', uri: room.global ? null : song.uri, ms: song.ms, url };
+    for (const ws of room.global ? sockets(room) : [room.host]) send(ws, msg);
+  };
+  room.n++;
+  if (room.global && !first) return go(); // Countdown nur beim Spielstart
+  room.phase = 'count'; publish(room);
+  later(room, 3.5, go);
 }
 function reset(room) {
   clearTimeout(room.timer); clearTimeout(room.clock);
@@ -237,6 +245,7 @@ new WebSocketServer({ server, maxPayload: 4096 }).on('connection', socket => {
         return publish(room);
       }
       if (m.type === 'open' && room.phase === 'setup') {
+        room.global = m.mode === 'global';
         const name = String(m.name || '').trim().slice(0, 18);
         if (!name) throw new Error('Gib erst deinen Namen ein.');
         if (!room.songs.length) throw new Error('Pack erst den Plattenkoffer.');
