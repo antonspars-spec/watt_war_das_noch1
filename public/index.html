@@ -96,6 +96,10 @@ h1{border-width:28px;border-image-width:28px;padding:6px 10px;max-width:100%;ove
 .pile .sl,#disc img{filter:drop-shadow(4px 6px 6px #0009)}
 #count>*{grid-area:1/1}#count img{width:min(85vmin,85vw)}
 #count b{z-index:1;font-family:'Permanent Marker',cursive;font-weight:400;color:#fff;text-shadow:4px 4px 8px #000,0 0 14px #000;font-size:28vmin}
+/* schmalere Knöpfe */
+.b1,.b2,.b3{font-size:18px;border-width:10px;border-image-width:10px;padding:2px 8px;min-height:0;width:fit-content;max-width:230px;margin:4px auto;overflow-wrap:normal}
+.row{justify-items:center}.sprow{width:fit-content;max-width:100%}
+.pick span.b1{width:100%;max-width:170px;min-height:64px;font-size:20px;padding:2px}
 </style>
 </head>
 <body>
@@ -116,6 +120,7 @@ h1{border-width:28px;border-image-width:28px;padding:6px 10px;max-width:100%;ove
  <div id="lists" aria-label="Deine Spotify-Playlists" hidden></div>
  <input id="url" placeholder="Playlist-Link" aria-label="Playlist-Link"><button class="b1" id="load">Playlist laden</button><p id="loaded"></p>
  <label>Spielzeit<select id="minutes"><option value="3">3 Minuten</option><option value="5">5 Minuten</option><option value="10" selected>10 Minuten</option><option value="15">15 Minuten</option><option value="20">20 Minuten</option></select></label>
+ <label>Wo spielt ihr?<select id="mode"><option value="local">Lokal: ein Raum, Musik vom Host-Gerät</option><option value="global">Global: jeder hört auf dem eigenen Gerät</option></select></label>
  <p><button class="b3" id="open">Musikzimmer erstellen</button></p></section>
 <section data-v="game" hidden><div id="status"><h2 id="head"></h2><div>PIN <b class="pinout"></b><br>Restzeit <b id="gametime"></b></div></div>
  <div class="pile" id="pile"><div id="disc"><img id="discimg" src="assets/vinyl.webp" alt=""></div></div>
@@ -146,6 +151,7 @@ const go = v => { view = v; document.querySelectorAll('[data-v]').forEach(s => s
 const note = t => { $('msg').textContent = t; show('msg', true); clearTimeout(noteTimer); noteTimer = setTimeout(() => show('msg', false), 6000); };
 const send = m => ws?.readyState === 1 ? ws.send(JSON.stringify(m)) : note('Keine Verbindung, gleich nochmal versuchen.');
 const music = on => { if (on && !muted) theme.play().catch(() => {}); else theme.pause(); };
+const unlock = () => { clip.src = theme.src; clip.play().catch(() => {}); clip.pause(); };
 const stop = () => { sp?.pause(); clip.pause(); };
 const filled = () => ($('artist').value + $('title').value).trim();
 const buzz = () => filled() && send({ type: 'buzz', artist: $('artist').value, title: $('title').value });
@@ -252,7 +258,7 @@ function render(s) {
   $('head').textContent = s.phase === 'wait' ? (s.song ? 'Antworten sind drin' : 'Gleich geht’s los') : `Platte ${s.song}`;
   show('answer', open); $('buzz').disabled = !!mine?.done; $('buzzimg').src = `assets/buzzer${mine?.done ? 2 : 1}.webp`;
   $('info').textContent = open && mine?.done ? 'Abgegeben. Warten auf die anderen…' : s.phase === 'wait' && s.song && s.fast ? `Zeitbonus +2 für ${s.fast}` : '';
-  show('start', s.host && s.phase === 'wait'); $('start').textContent = s.song ? 'Nächste Platte' : 'Start';
+  show('start', s.host && s.phase === 'wait' && !(s.global && s.song)); $('start').textContent = s.song ? 'Nächste Platte' : 'Start';
   let left = s.left, rest = s.gameLeft;
   const step = () => {
     $('gametime').textContent = clockText(Math.max(0, rest)); if (s.song) rest--;
@@ -288,12 +294,12 @@ $('enter').onclick = () => { theme.volume = 0.65; music(true); show('sound', tru
 $('sound').onclick = () => { muted = !theme.paused; music(!muted); $('sound').firstElementChild.src = `assets/box_${muted ? 'stumm' : 'laut'}.webp`; };
 $('goJoin').onclick = () => go('join');
 $('create').onclick = () => send({ type: 'create' });
-$('join').onclick = () => { const s = saved(); send({ type: 'join', pin: $('pin').value.trim(), name: $('name').value, id: s?.id || sessionStorage.getItem('wattid') }); };
+$('join').onclick = () => { unlock(); const s = saved(); send({ type: 'join', pin: $('pin').value.trim(), name: $('name').value, id: s?.id || sessionStorage.getItem('wattid') }); };
 const load = konserve => { $('loaded').textContent = 'Koffer wird gepackt…'; send({ type: 'load', konserve, url: $('url').value }); };
 $('load').onclick = () => load(false); $('konserve').onclick = () => load(true);
-$('open').onclick = () => { if (state?.connected) { startPlayer(); sp?.activateElement(); } send({ type: 'open', name: $('hostname').value, minutes: $('minutes').value }); };
+$('open').onclick = () => { if (state?.connected) { startPlayer(); sp?.activateElement(); } send({ type: 'open', mode: $('mode').value, name: $('hostname').value, minutes: $('minutes').value }); };
 // Der Klick auf Start schaltet den Ton auf dem Host-Gerät frei (Autoplay)
-$('start').onclick = () => { if (state.connected) { startPlayer(); sp?.activateElement(); } clip.src = theme.src; clip.play().catch(() => {}); clip.pause(); send({ type: 'start' }); };
+$('start').onclick = () => { if (state.connected) { startPlayer(); sp?.activateElement(); } unlock(); send({ type: 'start' }); };
 $('answer').onsubmit = e => { e.preventDefault(); if (!filled()) return note('Erst Interpret oder Songtitel eintippen.'); if (!state?.host) { $('tuba').currentTime = 0; $('tuba').play().catch(() => {}); } buzz(); };
 $('artist').enterKeyHint = 'next';
 $('artist').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('title').focus(); } };
