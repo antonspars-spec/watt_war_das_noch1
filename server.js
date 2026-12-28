@@ -1,199 +1,401 @@
-// Global-Modus: jeder spielt für sich, alle Punkte landen in der ewigen Tabelle
+import http from 'http';
 import fs from 'fs';
+import path from 'path';
 import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+import { WebSocketServer } from 'ws';
+import { createGlobal } from './global.js';
 
-const PLAYLISTS = ['2si7ChS6Y0hPBt4FsobXpg', '414ImOZ0R7hRgmA7DX17bb', '21GcJ5Kh7lh2G5VdVq1zqZ', '3QWNtOG8LrhClKhHqFRBHS'];
+const PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
+const PORT = process.env.PORT || 3000;
+const CLIENT_ID = process.env.SPOTIFY_CLIENT_ID || '';
+const REDIRECT = process.env.SPOTIFY_REDIRECT_URI?.trim() || `${process.env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${PORT}`}/spotify/callback`;
+const SONG = 30, AFTER = 10, TTL = 2 * 60 * 60 * 1000;
+const rooms = new Map(), logins = new Map();
+const send = (ws, m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
+const rand = () => crypto.randomBytes(16).toString('base64url');
 
-// Rückwärtsrunde: 200 sehr bekannte Songs (Interpret|Titel, mehrere Interpreten mit +)
-const HITS = `Queen|Bohemian Rhapsody;Queen|We Will Rock You;Queen|Don't Stop Me Now;Michael Jackson|Billie Jean;Michael Jackson|Thriller;Michael Jackson|Beat It;ABBA|Dancing Queen;ABBA|Mamma Mia;ABBA|Waterloo;The Beatles|Hey Jude
-The Beatles|Let It Be;The Beatles|Yellow Submarine;The Rolling Stones|Satisfaction;Nirvana|Smells Like Teen Spirit;Oasis|Wonderwall;a-ha|Take On Me;Survivor|Eye of the Tiger;Europe|The Final Countdown;Bon Jovi|Livin' on a Prayer;Bon Jovi|It's My Life
-AC/DC|Highway to Hell;AC/DC|Thunderstruck;Guns N' Roses|Sweet Child O' Mine;Deep Purple|Smoke on the Water;The White Stripes|Seven Nation Army;Journey|Don't Stop Believin';Toto|Africa;Eurythmics|Sweet Dreams;Cyndi Lauper|Girls Just Want to Have Fun;Madonna|Like a Virgin
-Madonna|Like a Prayer;Whitney Houston|I Wanna Dance with Somebody;Whitney Houston|I Will Always Love You;Wham!|Last Christmas;Wham!|Wake Me Up Before You Go-Go;Rick Astley|Never Gonna Give You Up;Bee Gees|Stayin' Alive;Gloria Gaynor|I Will Survive;Village People|Y.M.C.A.;Earth, Wind & Fire|September
-Boney M.|Daddy Cool;Boney M.|Rasputin;Modern Talking|You're My Heart, You're My Soul;Nena|99 Luftballons;Falco|Rock Me Amadeus;Peter Schilling|Major Tom;Die Ärzte|Westerland;Die Toten Hosen|Tage wie diese;Herbert Grönemeyer|Männer;Udo Jürgens|Griechischer Wein
-Peter Fox|Haus am See;Seeed|Ding;Helene Fischer|Atemlos durch die Nacht;Andreas Bourani|Auf uns;Mark Forster|Au Revoir;Namika|Lieblingsmensch;Die Fantastischen Vier|Die da;Spider Murphy Gang|Skandal im Sperrbezirk;Culcha Candela|Hamma;Silbermond|Das Beste
-Britney Spears|Toxic;Britney Spears|...Baby One More Time;Backstreet Boys|I Want It That Way;Spice Girls|Wannabe;*NSYNC|Bye Bye Bye;Las Ketchup|The Ketchup Song;Los del Río|Macarena;Lou Bega|Mambo No. 5;Eiffel 65|Blue;Haddaway|What Is Love
-Snap!|Rhythm Is a Dancer;O-Zone|Dragostea din tei;Outkast|Hey Ya!;Eminem|Lose Yourself;Coolio|Gangsta's Paradise;Beyoncé|Crazy in Love;Rihanna|Umbrella;Lady Gaga|Poker Face;Lady Gaga|Bad Romance;The Black Eyed Peas|I Gotta Feeling
-Shakira|Waka Waka;PSY|Gangnam Style;Adele|Rolling in the Deep;Adele|Someone Like You;Coldplay|Viva la Vida;The Killers|Mr. Brightside;Linkin Park|In the End;Daft Punk|Get Lucky;Mark Ronson+Bruno Mars|Uptown Funk;Pharrell Williams|Happy
-Luis Fonsi+Daddy Yankee|Despacito;Ed Sheeran|Shape of You;The Weeknd|Blinding Lights;Avicii|Wake Me Up;Gotye|Somebody That I Used to Know;Carly Rae Jepsen|Call Me Maybe;Harry Styles|As It Was;Miley Cyrus|Flowers;Robbie Williams|Angels;Tina Turner|The Best
-Queen|Another One Bites the Dust;Queen|We Are the Champions;Queen|I Want to Break Free;Michael Jackson|Smooth Criminal;ABBA|Gimme! Gimme! Gimme!;The Beatles|Yesterday;The Rolling Stones|Paint It Black;John Lennon|Imagine;Elvis Presley|Jailhouse Rock;Chuck Berry|Johnny B. Goode
-The Beach Boys|Surfin' U.S.A.;The Monkees|I'm a Believer;Ben E. King|Stand by Me;Louis Armstrong|What a Wonderful World;Bob Marley|Three Little Birds;Eagles|Hotel California;Lynyrd Skynyrd|Sweet Home Alabama;John Denver|Take Me Home, Country Roads;Creedence Clearwater Revival|Proud Mary;Steppenwolf|Born to Be Wild
-David Bowie|Heroes;Elton John|I'm Still Standing;Billy Joel|Uptown Girl;Bruce Springsteen|Born in the U.S.A.;Bryan Adams|Summer of '69;The Police|Every Breath You Take;Dire Straits|Money for Nothing;Phil Collins|In the Air Tonight;Prince|Purple Rain;U2|With or Without You
-Scorpions|Wind of Change;Metallica|Enter Sandman;Aerosmith|I Don't Want to Miss a Thing;Kiss|I Was Made for Lovin' You;Van Halen|Jump;Blondie|Heart of Glass;Depeche Mode|Enjoy the Silence;Soft Cell|Tainted Love;Kool & The Gang|Celebration;Donna Summer|Hot Stuff
-The Weather Girls|It's Raining Men;Irene Cara|What a Feeling;Ray Parker Jr.|Ghostbusters;Kenny Loggins|Footloose;Opus|Live Is Life;Alphaville|Forever Young;Sandra|Maria Magdalena;Nena|Irgendwie, irgendwo, irgendwann;Trio|Da Da Da;Geier Sturzflug|Bruttosozialprodukt
-Marius Müller-Westernhagen|Freiheit;Peter Maffay|Über sieben Brücken musst du gehn;Wolfgang Petry|Wahnsinn;Matthias Reim|Verdammt, ich lieb' dich;Die Prinzen|Alles nur geklaut;Rammstein|Du hast;Xavier Naidoo|Dieser Weg;Juli|Perfekte Welle;Wir sind Helden|Nur ein Wort;Tokio Hotel|Durch den Monsun
-Sportfreunde Stiller|Ein Kompliment;Rosenstolz|Liebe ist alles;Ich & Ich|Vom selben Stern;Cro|Easy;Max Giesinger|80 Millionen;Kerstin Ott|Die immer lacht;4 Non Blondes|What's Up?;R.E.M.|Losing My Religion;Red Hot Chili Peppers|Californication;Green Day|Basket Case
-The Cranberries|Zombie;Blur|Song 2;Radiohead|Creep;Natalie Imbruglia|Torn;Alanis Morissette|Ironic;Céline Dion|My Heart Will Go On;Mariah Carey|All I Want for Christmas Is You;Cher|Believe;Ricky Martin|Livin' la Vida Loca;Aqua|Barbie Girl
-Vengaboys|Boom, Boom, Boom, Boom!!;Scooter|Hyper Hyper;Nelly Furtado|I'm Like a Bird;Kylie Minogue|Can't Get You Out of My Head;Amy Winehouse|Rehab;Katy Perry|Firework;Taylor Swift|Shake It Off;Imagine Dragons|Believer;Sia|Cheap Thrills;Dua Lipa|Levitating
-Dolly Parton|Jolene;The Jackson 5|I Want You Back;The Proclaimers|I'm Gonna Be (500 Miles);Baha Men|Who Let the Dogs Out;Smash Mouth|All Star;The Cardigans|Lovefool;Roxette|The Look;Lionel Richie|All Night Long;Simon & Garfunkel|The Sound of Silence;Tones and I|Dance Monkey`
-  .split(/[;\n]/).map(x => { const [a, title] = x.split('|'); return { artists: a.split('+'), title }; });
-const PER_ROUND = 5, TOTAL = 2 * PER_ROUND, LIMIT = 45000; // 30 s Song + Puffer fürs Netz
-const FILE = process.env.GLOBAL_FILE || './global-scores.json';
-const REDIS = process.env.UPSTASH_REDIS_REST_URL, AUTH = { Authorization: `Bearer ${process.env.UPSTASH_REDIS_REST_TOKEN}` };
-
-export function createGlobal({ send, rate, publicPlaylist, preview, norm, shuffle }) {
-  let table, pool, loaded = 0;
-  const games = new Map(), audio = new Map();
-
-  // ---- Tabelle speichern ----
-  const readTable = () => table ||= (async () => {
-    if (REDIS) {
-      const r = await fetch(`${REDIS}/get/watt-global`, { headers: AUTH });
-      if (!r.ok) throw new Error('Die Tabelle ist gerade nicht erreichbar.');
-      return JSON.parse((await r.json()).result || '{}');
-    }
-    return fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {};
-  })().catch(e => { table = null; throw e; });
-  async function writeTable(t) {
-    if (!REDIS) return fs.writeFileSync(FILE, JSON.stringify(t));
-    const r = await fetch(`${REDIS}/set/watt-global`, { method: 'POST', headers: AUTH, body: JSON.stringify(t) });
-    if (!r.ok) throw new Error('Deine Punkte konnten nicht gespeichert werden.');
+// ---- Antworten vergleichen (Tippfehler erlaubt) ----
+const norm = s => String(s || '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/\(.*?\)|\[.*?\]| - .*$|\bfeat\.? .*$/g, '').replace(/&/g, 'und').replace(/^(the|der|die|das) /, '').replace(/[^a-z0-9]/g, '');
+function distance(a, b) {
+  let prev = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + (a[i - 1] !== b[j - 1]));
+    prev = cur;
   }
-
-  // ---- Songs aus allen Playlists, ohne Doppelte ----
-  async function songs() {
-    if (pool && Date.now() - loaded < 3600000) return pool;
-    const lists = await Promise.allSettled(PLAYLISTS.map(id => publicPlaylist(`https://open.spotify.com/playlist/${id}`)));
-    const all = lists.flatMap(l => l.status === 'fulfilled' ? l.value : []);
-    const unique = [...new Map(all.map(s => [`${norm(s.artists[0])}|${norm(s.title)}`, s])).values()];
-    console.log(`Global: ${all.length} Songs gelesen, ${all.length - unique.length} Doppelte entfernt, ${unique.length} im Topf.`);
-    if (unique.length < TOTAL) throw new Error('Die Global-Playlists sind gerade nicht lesbar.');
-    loaded = Date.now();
-    return pool = unique;
-  }
-
-  const key = s => `${norm(s.artists[0])}|${norm(s.title)}`;
-
-  // ---- Schon gehört: je Gerät die Songs der letzten 10 Spiele ----
-  const HEARD = 10 * TOTAL, heard = new Map();
-  const code = s => crypto.createHash('sha1').update(key(s)).digest('hex').slice(0, 10);
-  async function readHeard(id) {
-    if (heard.has(id)) return heard.get(id);
-    let list = [];
-    try {
-      if (REDIS) {
-        const r = await fetch(`${REDIS}/get/watt-heard-${encodeURIComponent(id)}`, { headers: AUTH });
-        if (r.ok) list = JSON.parse((await r.json()).result || '[]');
-      } else list = JSON.parse(fs.readFileSync(`${FILE}.heard`, 'utf8'))[id] || [];
-    } catch { /* noch nichts gespeichert */ }
-    if (!heard.has(id)) heard.set(id, list);
-    return heard.get(id);
-  }
-  async function addHeard(id, s) {
-    const list = await readHeard(id), c = code(s);
-    if (list.includes(c)) return;
-    list.push(c); list.splice(0, list.length - HEARD);
-    try {
-      if (REDIS) await fetch(`${REDIS}/set/watt-heard-${encodeURIComponent(id)}`, { method: 'POST', headers: AUTH, body: JSON.stringify(list) });
-      else fs.writeFileSync(`${FILE}.heard`, JSON.stringify(Object.fromEntries(heard)));
-    } catch (e) { console.log('Gehörte Songs nicht gespeichert:', e.message); }
-  }
-  // pop() nimmt von hinten: Gehörtes nach vorn, kommt also nur, wenn sonst nichts mehr da ist
-  const fresh = (list, seen) => shuffle([...list]).sort((a, b) => seen.includes(code(b)) - seen.includes(code(a)));
-  const mine = (t, id) => Object.values(t).find(p => p.id === id);
-  async function top(ws, id) {
-    const t = await readTable();
-    const all = Object.values(t);
-    send(ws, { type: 'gtop', name: mine(t, id)?.name,
-      top: all.filter(p => p.points !== null).sort((a, b) => b.points - a.points).slice(0, 100).map(p => ({ name: p.name, points: p.points })),
-      // Punkte pro Song: nur Spiele, bei denen die Songs mitgezählt wurden
-      avg: all.filter(p => p.songs).map(p => ({ name: p.name, songs: p.songs, avg: p.songPoints / p.songs }))
-        .sort((a, b) => b.avg - a.avg || b.songs - a.songs).slice(0, 100) });
-  }
-
-  // Name gehört zu einem Gerät; Umbenennen nimmt die Punkte mit
-  async function claim(id, raw) {
-    const name = String(raw || '').trim().slice(0, 18), t = await readTable();
-    if (!name) throw new Error('Gib erst deinen Namen ein.');
-    const k = 'n:' + name.toLowerCase();
-    if (t[k] && t[k].id !== id) throw new Error('Der Name ist schon vergeben.');
-    const old = Object.keys(t).find(x => t[x].id === id);
-    const entry = { ...(old && t[old]), id, name, points: old ? t[old].points : null };
-    if (old) delete t[old];
-    t[k] = entry;
-    await writeTable(t);
-    return name;
-  }
-
-  async function next(ws, g) {
-    if (g.busy) return;
-    g.busy = true;
-    try {
-      while (!g.url) { // Songs ohne Hörprobe überspringen
-        g.song = (g.results.length < PER_ROUND ? g.queue : g.back).pop();
-        if (g.song && g.results.some(r => r.key === key(g.song))) continue; // kam schon in Runde 1
-        if (!g.song) throw new Error('Keine Hörproben mehr, starte bitte neu.');
-        g.url = await preview(g.song).catch(() => null);
-      }
-      audio.delete(g.key); g.key = crypto.randomBytes(12).toString('hex'); audio.set(g.key, g.url);
-      const n = g.results.length;
-      send(ws, { type: 'gsong', key: g.key, round: n < PER_ROUND ? 1 : 2, n: n % PER_ROUND + 1, total: g.total });
-    } finally { g.busy = false; }
-  }
-
-  async function guess(ws, id, g, m) {
-    if (!g.url || !g.began || g.busy) return;
-    const artist = String(m.artist || '').slice(0, 80), title = String(m.title || '').slice(0, 80);
-    const s = g.song, late = Date.now() - g.began > LIMIT;
-    const points = late ? 0 : rate(artist, title, s.artists, s.title);
-    g.results.push({ key: key(s), title: s.title, artist: s.artists.join(', '), points });
-    g.total += points; g.url = null; g.began = 0; audio.delete(g.key);
-    const done = g.results.length >= TOTAL;
-    if (done) {
-      games.delete(id);
-      const t = await readTable(), me = mine(t, id);
-      if (me) { me.points = (me.points || 0) + g.total;
-        me.songs = (me.songs || 0) + g.results.length; me.songPoints = (me.songPoints || 0) + g.total;
-        await writeTable(t); }
-    }
-    send(ws, { type: 'gres', ...g.results.at(-1), total: g.total, done, results: done ? g.results : null });
-  }
-
-  setInterval(() => { for (const [id, g] of games) if (Date.now() - g.created > 3600000) { audio.delete(g.key); games.delete(id); } }, 600000);
-
-  return {
-    // Hörprobe für Rückwärtsrunden im Raum über den eigenen Server
-    share(url) {
-      const k = crypto.randomBytes(12).toString('hex'); audio.set(k, url);
-      setTimeout(() => audio.delete(k), 120000).unref();
-      return `/global/audio/${k}`;
-    },
-    // Konserve im Raum: alle Songs der Global-Seite (Playlists + Rückwärts-Hits)
-    async konserve() {
-      const list = await songs().catch(() => []); // Playlists nicht lesbar: nur die Hits
-      return [...new Map([...HITS, ...list].map(s => [key(s), s])).values()];
-    },
-    async message(ws, m) {
-      const id = String(m.id || '');
-      if (id.length < 16 || id.length > 64) return;
-      if (m.type === 'gtop') return top(ws, id);
-      if (m.type === 'gstart') {
-        await claim(id, m.name);
-        let g = games.get(id); // laufendes Spiel geht weiter, kein Neuwürfeln
-        if (!g) {
-          const all = await songs(), seen = await readHeard(id);
-          g = games.get(id) || { queue: fresh(all, seen), back: fresh(HITS, seen), results: [], total: 0, created: Date.now() };
-          games.set(id, g);
-        }
-        return next(ws, g);
-      }
-      if (m.type === 'gdel') { // löscht nur den eigenen Eintrag (Geräte-ID)
-        const t = await readTable(), k = Object.keys(t).find(x => t[x].id === id);
-        games.delete(id);
-        if (k) { delete t[k]; await writeTable(t); }
-        return top(ws, id);
-      }
-      const g = games.get(id);
-      if (!g) return send(ws, { type: 'glost' });
-      if (m.type === 'gnext') return next(ws, g);
-      if (m.type === 'gplay' && g.url) { g.began ||= Date.now(); await addHeard(id, g.song); }
-      if (m.type === 'gguess') return guess(ws, id, g, m);
-    },
-    // Hörprobe über den eigenen Server: verrät den Song nicht und lässt sich rückwärts drehen
-    async audio(key, res) {
-      const url = audio.get(key), r = url && await fetch(url).catch(() => null);
-      if (!r?.ok) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' });
-      res.end(Buffer.from(await r.arrayBuffer()));
-    }
-  };
+  return prev[b.length];
 }
+const hit = (guess, truth) => { const g = norm(guess), t = norm(truth); return !!g && !!t && distance(g, t) <= Math.floor(t.length / 5); };
+
+// ---- Schreibweisen angleichen: Sonderzeichen, Zahlwörter, Slang, -ing/-in' ----
+const plain = s => String(s || '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const NUMBERS = new Map();
+{
+  const de = 'null eins zwei drei vier funf sechs sieben acht neun zehn elf zwolf dreizehn vierzehn funfzehn sechzehn siebzehn achtzehn neunzehn'.split(' ');
+  const deTens = 'zwanzig dreissig vierzig funfzig sechzig siebzig achtzig neunzig'.split(' ');
+  const en = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+  const enTens = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+  const low = (n, small, tens, join) => n < 20 ? small[n] : n % 10 === 0 ? tens[n / 10 - 2] : join(small[n % 10], tens[(n - n % 10) / 10 - 2]);
+  for (let n = 0; n < 1000; n++) {
+    const h = Math.floor(n / 100), r = n % 100;
+    const d = low(r, de, deTens, (a, b) => `${a === 'eins' ? 'ein' : a}und${b}`);
+    const e = low(r, en, enTens, (a, b) => b + a);
+    if (!h) { NUMBERS.set(d, n); NUMBERS.set(e, n); continue; }
+    const dh = `${h === 1 ? 'ein' : de[h]}hundert${r ? d : ''}`;
+    for (const k of [dh, `${en[h]}hundred${r ? e : ''}`, `${en[h]}hundredand${r ? e : ''}`]) NUMBERS.set(k, n);
+    if (h === 1) { NUMBERS.set(dh.slice(3), n); NUMBERS.set(`ahundred${r ? e : ''}`, n); }
+  }
+  for (const k of ['tausend', 'eintausend', 'onethousand', 'athousand', 'thousand']) NUMBERS.set(k, 1000);
+}
+const LONG = { u: 'you', ya: 'you', gonna: 'going to', wanna: 'want to', gotta: 'got to', kinda: 'kind of', gimme: 'give me', lemme: 'let me', outta: 'out of', cuz: 'because', coz: 'because', cause: 'because' };
+function words(s) {
+  const raw = plain(s).replace(/\(.*?\)|\[.*?\]| - .*$|\bfeat\.? .*$/g, ' ').replace(/&/g, ' und ').replace(/['’‘´`.]/g, '')
+    .split(/[^a-z0-9]+/).filter(Boolean).flatMap(w => Object.hasOwn(LONG, w) ? LONG[w].split(' ') : [w]);
+  const out = [];
+  for (let i = 0; i < raw.length;) {
+    let len = Math.min(5, raw.length - i);
+    while (len && !NUMBERS.has(raw.slice(i, i + len).join(''))) len--;
+    const w = len ? String(NUMBERS.get(raw.slice(i, i + len).join(''))) : raw[i];
+    out.push(w === 'and' ? 'und' : w.length > 4 ? w.replace(/ing$/, 'in') : w);
+    i += len || 1;
+  }
+  return out;
+}
+const canon = s => words(s).join(' ').replace(/^(the|der|die|das) /, '').replace(/ /g, '');
+
+// Andere Schreibweise als im Original (u/you, gonna/going to, -ing/-in) kostet 0,5
+const SLANG = [/\b(u|you|ya)\b/g, /\b(gonna|going to|goin to)\b/g, /\b(wanna|want to)\b/g, /\b(gotta|got to)\b/g, /\b(kinda|kind of)\b/g,
+  /\b(gimme|give me)\b/g, /\b(lemme|let me)\b/g, /\b(outta|out of)\b/g, /\b(cuz|coz|cause|because)\b/g];
+function otherSpelling(guess, truth) {
+  const clean = s => plain(s).replace(/['’‘´`.]/g, '').replace(/[^a-z0-9]+/g, ' ');
+  const g = clean(guess), t = clean(truth);
+  const forms = (s, re) => [...new Set(s.match(re) || [])].sort().join();
+  if (SLANG.some(re => { const a = forms(g, re), b = forms(t, re); return a && b && a !== b; })) return true;
+  const endings = s => new Map([...s.matchAll(/\b([a-z]{2,})(ing|in)\b/g)].map(m => [m[1], m[2]]));
+  const te = endings(t);
+  return [...endings(g)].some(([stem, end]) => te.has(stem) && te.get(stem) !== end);
+}
+// Exakt 1:1 samt Sonderzeichen (Groß/klein egal)
+const literal = s => String(s || '').toLowerCase().replace(/[’‘´`]/g, "'").replace(/\s+/g, ' ').trim();
+
+// ---- Punkte 0-5,5 ----
+const errors = (guess, truth) => { const g = canon(guess), t = canon(truth); return g && t ? { e: distance(g, t), n: t.length } : null; };
+const within = (x, share) => !!x && x.e <= (x.n < 4 ? 0 : Math.max(1, Math.floor(x.n * share)));
+const exact = (guess, truth) => errors(guess, truth)?.e === 0;
+// genau ein Wort fehlt, der Rest stimmt
+function oneShort(guess, truth) {
+  const g = words(guess).join(' '), t = words(truth);
+  return t.length > 1 && t.some((_, i) => t.filter((_, j) => j !== i).join(' ') === g);
+}
+function rateTitle(artist, title, artists, truth) {
+  const titleOk = exact(title, truth), titleShort = oneShort(title, truth);
+  const titleGood = titleOk || titleShort || within(errors(title, truth), 0.2);
+  if (!titleGood && !within(errors(title, truth), 0.4)) return 0;
+  const given = String(artist || '').split(/\s*(?:,|&|\/|\+|;| und | and | feat\.? | ft\.? | x )\s*/i).filter(Boolean);
+  const whole = exact(artist, artists.join(' '));
+  const matched = artists.filter(a => whole || exact(artist, a) || given.some(g => exact(g, a))).length;
+  const all = matched === artists.length;
+  const wordShort = artists.length === 1 && oneShort(artist, artists[0]);
+  if (titleOk && all) return 5;
+  if (titleShort && all) return 4;
+  if (titleOk && (wordShort || (artists.length > 1 && matched === artists.length - 1))) return 4;
+  const artistNear = matched > 0 || wordShort || artists.some(a => oneShort(artist, a) || within(errors(artist, a), 0.4) || given.some(g => within(errors(g, a), 0.4)));
+  if (titleGood) return artistNear || titleOk ? 3 : 2;
+  return artistNear ? 2 : 1;
+}
+
+// Zusätze (Version, Remix, Edit, Remaster …) zählen nicht. Echte Klammerteile im Titel darf man mitschreiben.
+const EXTRA = /[([][^)\]]*(version|remix|mix|edit|remaster|live|mono|stereo|feat)[^)\]]*[)\]]/gi;
+function baseRate(artist, title, artists, truth) {
+  const full = String(truth).replace(EXTRA, ' ').replace(/ [-–] .*$/, '').replace(/[()[\]]/g, ' ');
+  const points = Math.max(rateTitle(artist, title, artists, truth), rateTitle(artist, title, artists, full));
+  if (points) return points;
+  // Titel falsch, aber ein Interpret richtig: halber Punkt
+  const given = String(artist || '').split(/\s*(?:,|&|\/|\+|;| und | and | feat\.? | ft\.? | x )\s*/i).filter(Boolean);
+  return artists.some(a => exact(artist, a) || given.some(g => exact(g, a))) ? 0.5 : 0;
+}
+
+function rate(artist, title, artists, truth) {
+  const points = baseRate(artist, title, artists, truth);
+  if (points < 1) return points;
+  if (otherSpelling(title, truth) || otherSpelling(artist, artists.join(' '))) return points - 0.5;
+  const titles = [truth, String(truth).replace(EXTRA, '').replace(/ [-–] .*$/, '')].map(literal);
+  const names = [', ', ' & ', ' und ', ' and ', ' x ', ' feat. ', ' ft. ', ' + ', ' '].map(j => literal(artists.join(j)));
+  return points === 5 && titles.includes(literal(title)) && names.includes(literal(artist)) ? 5.5 : points;
+}
+
+// ---- Spotify (PKCE, wie beim Disco-Bingo) ----
+async function tokenRequest(room, params) {
+  const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', body: new URLSearchParams({ ...params, client_id: CLIENT_ID }) });
+  if (!r.ok) return false;
+  const t = await r.json();
+  room.token = t.access_token; room.refresh = t.refresh_token || room.refresh; room.expires = Date.now() + t.expires_in * 1000;
+  return true;
+}
+async function freshToken(room) {
+  if (room.refresh && Date.now() > room.expires - 60000) await tokenRequest(room, { grant_type: 'refresh_token', refresh_token: room.refresh });
+  return room.token;
+}
+function loginUrl(pin) {
+  const state = rand(), verifier = crypto.randomBytes(48).toString('base64url');
+  logins.set(state, { pin, verifier });
+  return 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
+    client_id: CLIENT_ID, response_type: 'code', redirect_uri: REDIRECT, state, code_challenge_method: 'S256',
+    code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
+    scope: 'playlist-read-private playlist-read-collaborative streaming user-read-email user-read-private user-modify-playback-state' });
+}
+async function loadPlaylist(url, token) {
+  const id = String(url).match(/playlist[/:]([a-zA-Z0-9]+)/)?.[1];
+  if (!id) throw new Error('Das ist kein Spotify-Playlist-Link.');
+  const songs = [];
+  for (let offset = 0; offset < 300; offset += 50) {
+    const r = await fetch(`https://api.spotify.com/v1/playlists/${id}/items?limit=50&offset=${offset}&market=from_token`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) throw new Error(`Spotify gibt die Playlist nicht frei (Fehler ${r.status}).`);
+    const data = await r.json();
+    for (const e of data.items || []) {
+      const t = e.item || e.track;
+      if (t?.name && t.artists && !e.is_local && t.is_playable !== false)
+        songs.push({ title: t.name, artists: t.artists.map(a => a.name), uri: t.uri, ms: t.duration_ms, cover: t.album?.images?.[0]?.url });
+    }
+    if (!data.next) break;
+  }
+  if (!songs.length) throw new Error('In der Playlist ist kein abspielbarer Song.');
+  return shuffle(songs);
+}
+
+// ---- Playlists ohne Anmeldung (Hörproben) ----
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+async function publicPlaylist(url) {
+  const m = String(url).match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(playlist|album)\/([a-zA-Z0-9]+)/);
+  if (!m) throw new Error('Das ist kein Spotify-Playlist-Link.');
+  const html = await (await fetch(`https://open.spotify.com/embed/${m[1]}/${m[2]}`)).text();
+  const data = html.match(/id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
+  const list = data && JSON.parse(data).props?.pageProps?.state?.data?.entity?.trackList;
+  if (!list?.length) throw new Error('Die Playlist ist nicht öffentlich lesbar. Stell sie auf öffentlich oder nimm die Konserve.');
+  return shuffle(list.map(t => ({ title: t.title, artists: t.subtitle.split(/,\s*/), preview: t.audioPreview?.url })));
+}
+async function preview(song) {
+  if (song.preview) return song.preview;
+  const r = await fetch(`https://itunes.apple.com/search?country=DE&media=music&entity=song&limit=1&term=${encodeURIComponent(song.artists[0] + ' ' + song.title)}`);
+  return song.preview = (await r.json()).results?.[0]?.previewUrl;
+}
+
+async function myPlaylists(token) {
+  const list = [];
+  for (let offset = 0; offset < 200; offset += 50) {
+    const r = await fetch(`https://api.spotify.com/v1/me/playlists?limit=50&offset=${offset}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) throw new Error(`Deine Playlists konnten nicht geladen werden (Fehler ${r.status}).`);
+    const data = await r.json();
+    for (const x of data.items || []) if (x?.id) list.push({ id: x.id, name: x.name, count: (x.items || x.tracks)?.total });
+    if (!data.next) break;
+  }
+  return list;
+}
+
+// ---- Räume ----
+const sockets = room => [...new Set([room.host, ...[...room.players.values()].map(p => p.ws)])];
+function publish(room) {
+  const list = [...room.players.values()].sort((a, b) => b.score - a.score);
+  const base = { type: 'state', pin: room.pin, phase: room.phase, song: room.n, fast: room.fast, global: room.global, round: room.rev ? room.round : 0,
+    table: { top: [...room.table.values()].sort((a, b) => b.points - a.points),
+      avg: [...room.table.values()].map(e => ({ ...e, avg: e.points / e.songs })).sort((a, b) => b.avg - a.avg) }, left: Math.max(0, Math.ceil((room.ends - Date.now()) / 1000)),
+    gameLeft: room.deadline ? Math.max(0, Math.ceil((room.deadline - Date.now()) / 1000)) : room.minutes * 60,
+    history: room.phase === 'end' ? room.history : null,
+    players: list.map(p => ({ name: p.name, score: p.score, done: !!p.answer })) };
+  for (const ws of sockets(room)) {
+    const me = [...room.players.values()].find(p => p.ws === ws);
+    send(ws, { ...base, me: me?.name, host: ws === room.host, connected: !!room.token, loaded: room.songs.length, login: ws === room.host && CLIENT_ID && !room.token ? room.login : null });
+  }
+}
+function later(room, seconds, fn) {
+  clearTimeout(room.timer); room.ends = Date.now() + seconds * 1000;
+  room.timer = setTimeout(fn, seconds * 1000);
+}
+function finish(room) { clearTimeout(room.timer); clearTimeout(room.clock); room.phase = 'end'; publish(room); }
+function score(room) {
+  if (!['playing', 'closing'].includes(room.phase)) return;
+  clearTimeout(room.timer);
+  const song = room.songs[room.index], artists = song.artists;
+  const answers = [...room.players.values()].filter(p => p.answer).map(p => {
+    const { artist, title, at } = p.answer;
+    return { p, artist, title, at, points: rate(artist, title, artists, song.title) };
+  }).sort((x, y) => y.points - x.points || x.at - y.at);
+  // Zeitbonus nach Zeit statt Rang, nur ab 4 Punkten: bis 10 s +2, bis 20 s +1
+  for (const x of answers) {
+    const sec = (x.at - room.began) / 1000;
+    x.bonus = x.points < 4 ? 0 : sec <= 10 ? 2 : sec <= 20 ? 1 : 0;
+    x.points += x.bonus; x.p.score += x.points;
+  }
+  // Raum-Tabelle: bleibt über mehrere Spiele, bis der Raum geschlossen wird
+  for (const [k, p] of room.players) {
+    const e = room.table.get(k) || { name: p.name, points: 0, songs: 0 };
+    e.points += answers.find(x => x.p === p)?.points || 0; e.songs++; room.table.set(k, e);
+  }
+  room.fast = answers.filter(x => x.bonus).length;
+  room.history.push({ title: song.title, artist: song.artists.join(', '), answers: answers.map(x => ({ name: x.p.name, artist: x.artist, title: x.title, bonus: x.bonus, points: x.points })) });
+  if (Date.now() >= room.deadline || room.index + 1 >= room.songs.length) return finish(room);
+  room.phase = 'wait'; publish(room);
+  // Global: nächste Platte kommt von selbst
+  if (room.global) later(room, 5, () => start(room).catch(() => finish(room)));
+}
+async function start(room) {
+  if (room.phase !== 'wait' || room.busy) return;
+  room.busy = true;
+  let song, url;
+  try {
+    // Songs ohne Hörprobe werden übersprungen
+    while ((song = room.songs[++room.index])) if ((!room.global && !room.rev && song.uri) || (url = await preview(song).catch(() => null))) break;
+  } finally { room.busy = false; }
+  if (room.phase !== 'wait') return;
+  if (!song) { if (room.history.length) return finish(room); room.index = -1; throw new Error('Keine abspielbaren Songs gefunden.'); }
+  for (const p of room.players.values()) p.answer = null;
+  if (!room.deadline) { // Spielzeit läuft ab dem ersten Countdown
+    room.deadline = Date.now() + room.minutes * 60000;
+    room.clock = setTimeout(() => room.phase === 'wait' && finish(room), room.minutes * 60000);
+  }
+  const first = room.n === 0, before = room.round;
+  // Rückwärtsrunde: zweite Hälfte der Spielzeit
+  room.round = room.rev && Date.now() >= room.deadline - room.minutes * 30000 ? 2 : 1;
+  const go = () => {
+    room.began = Date.now(); room.phase = 'playing'; later(room, SONG, () => score(room)); publish(room);
+    const rev = room.round === 2, src = url || (rev && song.preview);
+    const msg = { type: 'play', uri: room.global || rev ? null : song.uri, ms: song.ms, rev, url: rev && src ? solo.share(src) : url };
+    for (const ws of room.global ? sockets(room) : [room.host]) send(ws, msg);
+  };
+  room.n++;
+  if (room.global && !first && before === room.round) return go(); // Countdown nur beim Spielstart
+  room.phase = 'count'; publish(room);
+  later(room, 3.5, go);
+}
+function reset(room) {
+  clearTimeout(room.timer); clearTimeout(room.clock);
+  Object.assign(room, { phase: 'setup', songs: [], history: [], index: -1, n: 0, round: 1, deadline: 0, ends: 0 });
+  for (const p of room.players.values()) { p.score = 0; p.answer = null; }
+}
+function closeRoom(room) {
+  clearTimeout(room.timer); clearTimeout(room.clock);
+  for (const ws of sockets(room)) send(ws, { type: 'closed' });
+  rooms.delete(room.pin);
+}
+setInterval(() => { for (const r of rooms.values()) if (Date.now() - r.created > TTL) closeRoom(r); for (const [k, l] of logins) if (!rooms.has(l.pin)) logins.delete(k); }, 15 * 60 * 1000);
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
+// ---- Zugangscode (ACCESS_CODE in Render unter Environment) ----
+const CODE = process.env.ACCESS_CODE?.trim();
+if (!CODE) console.warn('ACHTUNG: ACCESS_CODE fehlt, die Seite ist für alle offen.');
+const PASS = CODE && crypto.createHmac('sha256', CODE).update('watt').digest('hex');
+const allowed = req => !CODE || String(req.headers.cookie || '').split(/;\s*/).includes(`watt=${PASS}`);
+const tries = new Map();
+setInterval(() => tries.clear(), 10 * 60 * 1000);
+const gatePage = text => `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zugang</title>
+<body style="margin:0;min-height:100dvh;display:grid;place-items:center;background:#f3ead3;font-family:sans-serif;text-align:center">
+<form method="post" action="/code" style="padding:20px"><h1>Watt war datt?</h1><p>${text}</p>
+<input type="password" name="code" required aria-label="Zugangscode" placeholder="Zugangscode" style="font-size:18px;padding:12px;border:2px solid #1a1026;border-radius:8px">
+<p><button style="font-size:18px;padding:12px 24px">Rein da</button></p></form>`;
+function gate(req, res) {
+  const html = (status, text) => { res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(gatePage(text)); };
+  if (req.method !== 'POST' || req.url !== '/code') return html(401, 'Nur für die private Runde.');
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',').pop().trim();
+  const n = (tries.get(ip) || 0) + 1;
+  if (n > 10) return html(429, 'Zu viele Versuche. Warte 10 Minuten.');
+  let body = '';
+  req.on('data', d => { body += d; if (body.length > 500) req.destroy(); });
+  req.on('end', () => {
+    if (new URLSearchParams(body).get('code')?.trim() !== CODE) { tries.set(ip, n); return html(401, 'Der Code stimmt nicht.'); }
+    const secure = req.headers['x-forwarded-proto']?.startsWith('https') ? '; Secure' : '';
+    res.writeHead(303, { Location: '/', 'Set-Cookie': `watt=${PASS}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${secure}` });
+    res.end();
+  });
+}
+
+const solo = createGlobal({ send, rate, publicPlaylist, preview, norm, shuffle });
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/spotify/callback') {
+    const login = logins.get(url.searchParams.get('state')), room = login && rooms.get(login.pin);
+    const ok = !!room && await tokenRequest(room, { grant_type: 'authorization_code', code: url.searchParams.get('code'), redirect_uri: REDIRECT, code_verifier: login.verifier }).catch(() => false);
+    if (ok) logins.delete(url.searchParams.get('state'));
+    if (ok) publish(room);
+    res.writeHead(ok ? 200 : 400, { 'Content-Type': TYPES['.html'] });
+    return res.end(ok ? '<p>Spotify verbunden. Fenster schließen.</p><script>window.close()</script>' : '<p>Spotify-Login fehlgeschlagen.</p>');
+  }
+  if (!allowed(req)) return gate(req, res);
+  if (url.pathname.startsWith('/global/audio/')) return solo.audio(url.pathname.split('/').pop(), res);
+  const file = path.join(PUB, path.normalize(url.pathname === '/' ? '/index.html' : url.pathname));
+  if (!file.startsWith(PUB) || !TYPES[path.extname(file)] || !fs.existsSync(file)) { res.writeHead(404); return res.end('Nicht gefunden'); }
+  const size = fs.statSync(file).size, range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+  const start = range ? Math.min(+range[1], size - 1) : 0, end = range?.[2] ? Math.max(start, Math.min(+range[2], size - 1)) : size - 1;
+  res.writeHead(range ? 206 : 200, { 'Content-Type': TYPES[path.extname(file)], 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1,
+    ...(range && { 'Content-Range': `bytes ${start}-${end}/${size}` }) });
+  fs.createReadStream(file, { start, end }).pipe(res);
+});
+
+new WebSocketServer({ server, maxPayload: 4096, verifyClient: ({ req }) => allowed(req) }).on('connection', socket => {
+  let room = null, player = null;
+  socket.on('message', async raw => {
+    try {
+      const m = JSON.parse(raw);
+      if (/^g(top|start|next|play|guess|del)$/.test(m.type)) return await solo.message(socket, m);
+      if (m.type === 'create') {
+        let pin; do pin = String(crypto.randomInt(1000, 10000)); while (rooms.has(pin));
+        room = { pin, key: rand(), host: socket, players: new Map(), table: new Map(), minutes: 10, created: Date.now() };
+        reset(room); rooms.set(pin, room); room.login = loginUrl(pin);
+        send(socket, { type: 'hosted', pin, key: room.key }); return publish(room);
+      }
+      if (m.type === 'drop') { // Seite wurde neu geladen: alten Raum löschen
+        const r = rooms.get(String(m.pin));
+        if (r && r.key === m.key) closeRoom(r);
+        return;
+      }
+      if (m.type === 'rehost') {
+        const r = rooms.get(String(m.pin));
+        if (!r || r.key !== m.key) return send(socket, { type: 'closed' });
+        const me = [...r.players.values()].find(p => p.ws === r.host);
+        room = r; r.host = socket; if (me) { me.ws = socket; player = me; }
+        return publish(r);
+      }
+      if (m.type === 'join') {
+        const r = rooms.get(String(m.pin)), name = String(m.name || '').trim().slice(0, 18);
+        if (!name) return send(socket, { type: 'error', text: 'Gib erst deinen Namen ein.' });
+        const old = r?.players.get(name.toLowerCase());
+        if (!r || (r.phase === 'setup' && !old)) return send(socket, { type: 'nc' });
+        if (old && old.id !== m.id) return send(socket, { type: 'error', text: 'Der Name ist schon vergeben.' });
+        player = old || { name, id: rand(), score: 0, answer: null };
+        player.ws = socket; room = r; r.players.set(name.toLowerCase(), player);
+        send(socket, { type: 'joined', pin: r.pin, name, id: player.id }); return publish(r);
+      }
+      if (!room || rooms.get(room.pin) !== room) return;
+      if (m.type === 'buzz' && player && ['playing', 'closing'].includes(room.phase) && !player.answer && `${m.artist || ''}${m.title || ''}`.trim()) {
+        player.answer = { artist: String(m.artist || '').slice(0, 80), title: String(m.title || '').slice(0, 80), at: Date.now() };
+        if ([...room.players.values()].every(p => p.answer)) return score(room);
+        return publish(room);
+      }
+      if (m.type === 'leave' && player && socket !== room.host) { room.players.delete(player.name.toLowerCase()); publish(room); room = player = null; return; }
+      if (socket !== room.host) return;
+      if (m.type === 'token') return send(socket, { type: 'token', token: await freshToken(room) });
+      if (m.type === 'playlists' && room.token) return send(socket, { type: 'playlists', list: await myPlaylists(await freshToken(room)) });
+      if (m.type === 'load' && room.phase === 'setup') {
+        room.songs = m.konserve ? shuffle((await solo.konserve()).map(s => ({ ...s })))
+          : room.token ? await loadPlaylist(m.url, await freshToken(room)) : await publicPlaylist(m.url);
+        return publish(room);
+      }
+      if (m.type === 'open' && room.phase === 'setup') {
+        room.global = m.mode === 'global'; room.rev = !!m.rev;
+        const name = String(m.name || '').trim().slice(0, 18);
+        if (!name) throw new Error('Gib erst deinen Namen ein.');
+        if (!room.songs.length) throw new Error('Pack erst den Plattenkoffer.');
+        for (const [k, p] of room.players) if (p.ws === socket) room.players.delete(k);
+        if (room.players.has(name.toLowerCase())) throw new Error('Der Name ist schon vergeben.');
+        player = { name, id: rand(), score: 0, answer: null, ws: socket }; room.players.set(name.toLowerCase(), player);
+        room.minutes = [3, 5, 10, 15, 20].includes(+m.minutes) ? +m.minutes : 10;
+        room.phase = 'wait'; return publish(room);
+      }
+      if (m.type === 'start') return await start(room);
+      if (m.type === 'again' && room.phase === 'end') { reset(room); room.login = loginUrl(room.pin); return publish(room); }
+      if (m.type === 'close') return closeRoom(room);
+    } catch (e) { send(socket, { type: 'error', text: e.message }); }
+  });
+});
+server.listen(PORT, () => console.log(`Läuft auf Port ${PORT}. Spotify Redirect URI: ${REDIRECT}`));
