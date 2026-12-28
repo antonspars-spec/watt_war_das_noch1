@@ -1,6 +1,7 @@
 
 
 
+
 <!doctype html>
 <html lang="de">
 <head>
@@ -223,6 +224,16 @@ h1::after,#logo::after{content:"CREATED BY ANTON";display:block;font:700 .62em/1
 #gname{margin:4px 0}#gtop li span{overflow-wrap:anywhere}
 ol li{font:400 24px/1.15 'Amatic SC',cursive;align-items:center}ol li b{font:700 28px 'Amatic SC',cursive;white-space:nowrap}ol li.me{font-weight:700}
 </style>
+<style>
+#cround,#intro{color:#fff;text-shadow:3px 3px 6px #000,0 0 12px #000}
+#count #cround{grid-area:auto;position:absolute;left:0;right:0;margin:0;text-align:center;z-index:2;top:max(10px,calc(50% - min(42.5vmin,42.5vw) - 64px));font:400 clamp(30px,9vw,48px)/1.1 'Permanent Marker',cursive}
+#intro{position:fixed;inset:0;z-index:110;display:grid;place-items:center;padding:20px;text-align:center;background:#0006;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#intro .txt{rotate:-6deg;margin-bottom:80px}
+#intro h2{color:#fff;font:400 clamp(34px,11vw,64px)/1.15 'Permanent Marker',cursive;margin:0 0 18px}
+#intro p{font:700 clamp(30px,9vw,46px)/1.25 'Amatic SC',cursive;-webkit-text-stroke:.6px;margin:0}
+#introplay{position:absolute;right:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));background:none;border:0;padding:0;cursor:pointer}
+#introplay img{display:block;width:96px;height:96px;object-fit:contain;filter:drop-shadow(0 6px 5px #000c)}
+</style>
 </head>
 <body>
 <div id="logo" hidden>Watt war datt gleich nochmal…</div>
@@ -246,9 +257,9 @@ ol li{font:400 24px/1.15 'Amatic SC',cursive;align-items:center}ol li b{font:700
 <section data-v="setup" hidden><img class="hero" src="assets/raum.webp" alt="">
  <div class="big">PIN <span class="pinout"></span></div>
  <input id="hostname" maxlength="18" placeholder="Dein Name" aria-label="Dein Name">
- <div class="row"><div class="sprow"><img src="assets/spotify_black_logo_icon_147079.webp" alt=""><a class="btn b1" id="spotify" target="_blank">Spotify verbinden</a></div><button class="b1" id="konserve">Konserve</button></div>
+ <div class="row"><button class="b1" id="load">Playlist laden</button><button class="b1" id="konserve">Konserve</button></div>
  <div id="lists" aria-label="Deine Spotify-Playlists" hidden></div>
- <input id="url" placeholder="Playlist-Link" aria-label="Playlist-Link"><button class="b1" id="load">Playlist laden</button><p id="loaded"></p>
+ <input id="url" placeholder="Öffentlicher Playlist-Link" aria-label="Öffentlicher Playlist-Link"><p id="loaded"></p>
  <label>Spielzeit<select id="minutes"><option value="3">3 Minuten</option><option value="5">5 Minuten</option><option value="10" selected>10 Minuten</option><option value="15">15 Minuten</option><option value="20">20 Minuten</option></select></label>
  <input type="hidden" id="mode" value="local">
  <div class="modes" role="group" aria-label="Wo spielt ihr?">
@@ -267,7 +278,10 @@ ol li{font:400 24px/1.15 'Amatic SC',cursive;align-items:center}ol li b{font:700
 <section data-v="waiting" hidden><img class="hero" src="assets/raten.webp" alt=""><h2>Auf Host warten…</h2></section>
 <p id="msg" role="alert" hidden></p>
 </main>
-<div class="over" id="count" hidden><b></b><img class="spin" src="assets/vinyl.webp" alt=""></div>
+<div class="over" id="count" hidden><b></b><img class="spin" src="assets/vinyl.webp" alt=""><p id="cround"></p></div>
+<div id="intro" role="dialog" aria-modal="true" aria-labelledby="introhead" hidden>
+ <div class="txt"><h2 id="introhead">ES GIBT ZWEI RUNDEN</h2><p>Runde 1 - Klassisch</p><p>Runde 2 - Rückwärts</p></div>
+ <button id="introplay" aria-label="Los geht’s"><img src="assets/play1.webp" alt=""></button></div>
 <div class="over" id="nc" hidden><img src="assets/notconect.webp" alt="Keine Verbindung: Der Raum ist noch nicht offen."></div>
 <button class="tool" id="home" aria-label="Zur Lobby" hidden><img src="assets/home.webp" alt=""><span class="cap">Home</span></button>
 <button class="tool" id="sound" aria-label="Titelmusik an oder aus" hidden><img src="assets/box_laut.webp" alt=""><span class="cap">Sound</span></button>
@@ -303,8 +317,8 @@ function beep(freq, len) {
   o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + len);
 }
 function stopCount() { counting.forEach(clearTimeout); counting = []; show('count', false); }
-function countdown() {
-  stopCount(); document.activeElement?.blur();
+function countdown(label = '') {
+  stopCount(); $('cround').textContent = label; document.activeElement?.blur();
   ['3', '2', '1', 'Los!'].forEach((n, i) => counting.push(setTimeout(() => {
     show('count', true); $('count').firstElementChild.textContent = n; beep(i < 3 ? 660 : 990, i < 3 ? 0.2 : 0.5);
   }, i * 1000)));
@@ -366,8 +380,6 @@ function render(s) {
   if (s.phase === 'setup') {
     if (s.host) {
       go('setup'); music(true);
-      if (s.login) $('spotify').href = s.login; else $('spotify').removeAttribute('href');
-      $('spotify').textContent = s.connected ? 'Spotify verbunden ✓' : 'Spotify verbinden';
       if (s.connected) startPlayer();
       if (before !== 'setup' || !s.connected) { asked = false; $('lists').replaceChildren(); show('lists', false); }
       if (s.connected && !asked) { asked = true; send({ type: 'playlists' }); }
@@ -443,7 +455,6 @@ $('start').onclick = () => { if (solo) return gNext(); if (state.connected) { st
 $('answer').onsubmit = e => { e.preventDefault(); if (solo) return buzz(); if (!filled()) return note('Erst Interpret oder Songtitel eintippen.'); if (!state?.host) { $('tuba').currentTime = 0; $('tuba').play().catch(() => {}); } buzz(); };
 $('artist').enterKeyHint = 'next';
 $('artist').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('title').focus(); } };
-$('spotify').onclick = () => { if (!state?.connected && !$('spotify').href) note('Spotify ist auf dem Server noch nicht eingerichtet.'); };
 let sure = 0;
 $('home').onclick = () => {
   if (solo) return gLeave('lobby');
@@ -478,7 +489,7 @@ function gAudio() {
   if (navigator.audioSession) navigator.audioSession.type = 'playback'; // iPhone-Stummschalter
 }
 function gReset() { clearInterval(solo?.tick); solo?.timers.forEach(clearTimeout); stop(); stopCount(); }
-function gLeave(v) {
+function gLeave(v) { show('intro', false);
   gReset(); solo = null;
   show('gstat', false); show('roomstat', true); show('head', true); $('discimg').classList.remove('spin', 'rev'); $('info').textContent = '';
   v === 'global' ? gPage() : (go(v), music(true));
@@ -490,7 +501,7 @@ function gScreen(phase) { // Spielansicht: load, play, result
   show('soon', phase === 'load'); show('pile', phase !== 'load'); show('answer', phase === 'play'); show('start', phase === 'result');
 }
 function gNext() { gAudio(); gReset(); $('info').textContent = ''; gScreen('load'); send({ type: 'gnext', id: me.id }); }
-function gResume() { gReset(); gScreen('load'); send({ type: 'gstart', id: me.id, name: me.name }); }
+function gResume() { if (!$('intro').hidden) return; gReset(); gScreen('load'); send({ type: 'gstart', id: me.id, name: me.name }); }
 async function gSong(m) {
   const run = solo; gReset(); gScreen('load'); music(false);
   $('gstat').innerHTML = `Runde ${m.round}<br><b>Song ${m.n}/5</b>${m.round === 2 ? '<br>rückwärts' : ''}`;
@@ -505,7 +516,7 @@ async function gSong(m) {
   }
   if (solo !== run) return;
   if (m.round === 2) for (let c = 0; c < buf.numberOfChannels; c++) buf.getChannelData(c).reverse();
-  countdown();
+  countdown(m.round === 2 ? 'Rückwärts Runde' : 'Klassische Runde');
   run.timers = [setTimeout(() => {
     gScreen('play'); $('buzz').disabled = false; $('buzzimg').src = 'assets/buzzer1.webp';
     $('note').textContent = `Platte ${m.n}`; $('disc').classList.add('out');
@@ -561,7 +572,14 @@ $('gstart').onclick = () => {
   if (!name) return note('Gib erst deinen Namen ein.');
   if (ws?.readyState !== 1) return note('Keine Verbindung, gleich nochmal versuchen.');
   unlock(); gAudio(); $('gname').value = name; $('info').textContent = '';
-  solo = { timers: [] }; gScreen('load'); send({ type: 'gstart', id: me.id, name });
+  solo = { timers: [] }; gScreen('load');
+  show('soon', false); show('pile', true); show('answer', true); // Spielseite als Hintergrund
+  show('intro', true); $('introplay').focus();
+};
+$('introplay').onclick = () => {
+  if (ws?.readyState !== 1) return note('Keine Verbindung, gleich nochmal versuchen.');
+  show('intro', false); unlock(); gAudio(); gScreen('load');
+  send({ type: 'gstart', id: me.id, name: $('gname').value });
 };
 connect();
 </script>
