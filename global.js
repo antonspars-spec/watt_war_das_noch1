@@ -134,7 +134,7 @@ export function createGlobal({ send, rate, publicPlaylist, preview, norm, shuffl
     if (!g.url || !g.began || g.busy) return;
     const artist = String(m.artist || '').slice(0, 80), title = String(m.title || '').slice(0, 80);
     const s = g.song, late = Date.now() - g.began > LIMIT;
-    const points = late ? 0 : rate(artist, title, [...s.artists, s.artists.join(' ')], s.title);
+    const points = late ? 0 : rate(artist, title, s.artists, s.title);
     g.results.push({ key: key(s), title: s.title, artist: s.artists.join(', '), points });
     g.total += points; g.url = null; g.began = 0; audio.delete(g.key);
     const done = g.results.length >= TOTAL;
@@ -151,6 +151,12 @@ export function createGlobal({ send, rate, publicPlaylist, preview, norm, shuffl
   setInterval(() => { for (const [id, g] of games) if (Date.now() - g.created > 3600000) { audio.delete(g.key); games.delete(id); } }, 600000);
 
   return {
+    // Hörprobe für Rückwärtsrunden im Raum über den eigenen Server
+    share(url) {
+      const k = crypto.randomBytes(12).toString('hex'); audio.set(k, url);
+      setTimeout(() => audio.delete(k), 120000).unref();
+      return `/global/audio/${k}`;
+    },
     // Konserve im Raum: alle Songs der Global-Seite (Playlists + Rückwärts-Hits)
     async konserve() {
       const list = await songs().catch(() => []); // Playlists nicht lesbar: nur die Hits
