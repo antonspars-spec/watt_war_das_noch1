@@ -108,15 +108,13 @@ async function loadPlaylist(url, token) {
 
 // ---- Playlists ohne Anmeldung (Hörproben) ----
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const KONSERVE = `ABBA|Dancing Queen;Nena|99 Luftballons;Queen|Don't Stop Me Now;Michael Jackson|Billie Jean;Peter Fox|Haus am See;a-ha|Take On Me;Bee Gees|Stayin' Alive;Die Ärzte|Westerland;Whitney Houston|I Wanna Dance with Somebody;Toto|Africa;Udo Jürgens|Griechischer Wein;Gloria Gaynor|I Will Survive;Falco|Rock Me Amadeus;Daft Punk|Get Lucky;Wham!|Wake Me Up Before You Go-Go;Earth, Wind & Fire|September;Herbert Grönemeyer|Männer;Britney Spears|Toxic;Oasis|Wonderwall;Outkast|Hey Ya!;Spider Murphy Gang|Skandal im Sperrbezirk;Cyndi Lauper|Girls Just Want to Have Fun;Survivor|Eye of the Tiger;Seeed|Ding;Mark Ronson|Uptown Funk`
-  .split(';').map(x => { const [a, title] = x.split('|'); return { artists: [a], title }; });
 async function publicPlaylist(url) {
   const m = String(url).match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(playlist|album)\/([a-zA-Z0-9]+)/);
   if (!m) throw new Error('Das ist kein Spotify-Playlist-Link.');
   const html = await (await fetch(`https://open.spotify.com/embed/${m[1]}/${m[2]}`)).text();
   const data = html.match(/id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
   const list = data && JSON.parse(data).props?.pageProps?.state?.data?.entity?.trackList;
-  if (!list?.length) throw new Error('Die Playlist ist nicht öffentlich lesbar. Verbinde Spotify oder nimm die Konserve.');
+  if (!list?.length) throw new Error('Die Playlist ist nicht öffentlich lesbar. Stell sie auf öffentlich oder nimm die Konserve.');
   return shuffle(list.map(t => ({ title: t.title, artists: t.subtitle.split(/,\s*/), preview: t.audioPreview?.url })));
 }
 async function preview(song) {
@@ -310,7 +308,7 @@ new WebSocketServer({ server, maxPayload: 4096, verifyClient: ({ req }) => allow
       if (m.type === 'token') return send(socket, { type: 'token', token: await freshToken(room) });
       if (m.type === 'playlists' && room.token) return send(socket, { type: 'playlists', list: await myPlaylists(await freshToken(room)) });
       if (m.type === 'load' && room.phase === 'setup') {
-        room.songs = m.konserve ? shuffle(KONSERVE.map(s => ({ ...s })))
+        room.songs = m.konserve ? shuffle((await solo.konserve()).map(s => ({ ...s })))
           : room.token ? await loadPlaylist(m.url, await freshToken(room)) : await publicPlaylist(m.url);
         return publish(room);
       }
