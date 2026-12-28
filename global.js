@@ -55,8 +55,12 @@ export function createGlobal({ send, rate, publicPlaylist, preview, norm, shuffl
   const mine = (t, id) => Object.values(t).find(p => p.id === id);
   async function top(ws, id) {
     const t = await readTable();
-    send(ws, { type: 'gtop', name: mine(t, id)?.name, top: Object.values(t).filter(p => p.points !== null)
-      .sort((a, b) => b.points - a.points).slice(0, 100).map(p => ({ name: p.name, points: p.points })) });
+    const all = Object.values(t);
+    send(ws, { type: 'gtop', name: mine(t, id)?.name,
+      top: all.filter(p => p.points !== null).sort((a, b) => b.points - a.points).slice(0, 100).map(p => ({ name: p.name, points: p.points })),
+      // Punkte pro Song: nur Spiele, bei denen die Songs mitgezählt wurden
+      avg: all.filter(p => p.songs).map(p => ({ name: p.name, songs: p.songs, avg: p.songPoints / p.songs }))
+        .sort((a, b) => b.avg - a.avg || b.songs - a.songs).slice(0, 100) });
   }
 
   // Name gehört zu einem Gerät; Umbenennen nimmt die Punkte mit
@@ -66,7 +70,7 @@ export function createGlobal({ send, rate, publicPlaylist, preview, norm, shuffl
     const k = 'n:' + name.toLowerCase();
     if (t[k] && t[k].id !== id) throw new Error('Der Name ist schon vergeben.');
     const old = Object.keys(t).find(x => t[x].id === id);
-    const entry = { id, name, points: old ? t[old].points : null };
+    const entry = { ...(old && t[old]), id, name, points: old ? t[old].points : null };
     if (old) delete t[old];
     t[k] = entry;
     await writeTable(t);
@@ -100,7 +104,9 @@ export function createGlobal({ send, rate, publicPlaylist, preview, norm, shuffl
     if (done) {
       games.delete(id);
       const t = await readTable(), me = mine(t, id);
-      if (me) { me.points = (me.points || 0) + g.total; await writeTable(t); }
+      if (me) { me.points = (me.points || 0) + g.total;
+        me.songs = (me.songs || 0) + g.results.length; me.songPoints = (me.songPoints || 0) + g.total;
+        await writeTable(t); }
     }
     send(ws, { type: 'gres', ...g.results.at(-1), total: g.total, done, results: done ? g.results : null });
   }
