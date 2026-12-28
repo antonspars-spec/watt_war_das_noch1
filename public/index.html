@@ -234,6 +234,11 @@ ol li{font:400 24px/1.15 'Amatic SC',cursive;align-items:center}ol li b{font:700
 #introplay{position:absolute;right:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));background:none;border:0;padding:0;cursor:pointer}
 #introplay img{display:block;width:96px;height:96px;object-fit:contain;filter:drop-shadow(0 6px 5px #000c)}
 </style>
+<style>
+.tabs{display:flex;justify-content:center;gap:8px;margin:4px 0}
+.tabs button{font:700 22px 'Amatic SC',cursive;color:#000;background:none;border:2px solid #000;border-radius:10px;box-shadow:none;padding:2px 14px;min-height:40px}
+.tabs button[aria-pressed=true]{background:#000;color:#f1e3c2}
+</style>
 </head>
 <body>
 <div id="logo" hidden>Watt war datt gleich nochmal…</div>
@@ -247,7 +252,9 @@ ol li{font:400 24px/1.15 'Amatic SC',cursive;align-items:center}ol li b{font:700
  <div id="gwho"><input id="gname" maxlength="18" placeholder="Dein Name" aria-label="Dein Name" autocomplete="nickname"></div>
  <h2 id="ghello" hidden></h2>
  <button class="b1" id="gstart">Spiel starten</button> <button class="b3" id="grename" hidden>Name ändern</button> <button class="b3" id="gdel">Mich löschen</button>
- <div class="board"><div class="scroll"><h2>Ewige Tabelle</h2><ol id="gtop"></ol></div></div></section>
+ <div class="board"><div class="scroll"><h2>Ewige Tabelle</h2>
+ <div class="tabs" role="group" aria-label="Rangliste nach"><button type="button" data-rank="top" aria-pressed="true">Punkte</button><button type="button" data-rank="avg" aria-pressed="false">Pro Song</button></div>
+ <ol id="gtop"></ol></div></div></section>
 <section data-v="gend" hidden><img class="hero" src="assets/wecker.webp" alt="">
  <div class="board"><div class="scroll"><h2 id="gsum"></h2><ol id="gmine"></ol></div></div>
  <button class="b1" id="gback">Zur Tabelle</button></section>
@@ -482,6 +489,21 @@ function gName(edit) {
   show('gwho', !known); show('ghello', known); show('grename', known);
   $('ghello').textContent = `Moin ${me.name}!`; $('gname').value = me.name || '';
 }
+let ranks, rankBy = 'top';
+function showRanks() {
+  if (!ranks) return;
+  const list = ranks[rankBy];
+  $('gtop').replaceChildren(...(list.length ? list.map((p, i) => {
+    const value = rankBy === 'top' ? p.points.toLocaleString('de-DE')
+      : `${p.avg.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} (${p.songs} Songs)`;
+    const li = row(`${i + 1}. ${p.name}`, value); if (p.name === me.name) li.className = 'me'; return li;
+  }) : [row(rankBy === 'top' ? 'Noch keine Punkte. Leg vor!' : 'Noch keine Wertung. Spiel eine Runde!', '')]));
+}
+document.querySelectorAll('[data-rank]').forEach(b => b.onclick = () => {
+  rankBy = b.dataset.rank;
+  document.querySelectorAll('[data-rank]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  showRanks();
+});
 const gTop = () => send({ type: 'gtop', id: me.id });
 function gPage() { go('global'); gName(); music(true); scrollTo(0, 0); $('gtop').replaceChildren(row('Tabelle wird geladen…', '')); gTop(); }
 function gAudio() {
@@ -537,7 +559,7 @@ function gGuess() {
 function gHandle(m) {
   if (m.type === 'gtop') {
     if (m.name) { me.name = m.name; remember(); if (view === 'global' && $('grename').hidden === false) gName(); }
-    $('gtop').replaceChildren(...(m.top.length ? m.top.map((p, i) => { const li = row(`${i + 1}. ${p.name}`, p.points.toLocaleString('de-DE')); if (p.name === me.name) li.className = 'me'; return li; }) : [row('Noch keine Punkte. Leg vor!', '')]));
+    ranks = m; showRanks();
     return;
   }
   if (!solo) return;
