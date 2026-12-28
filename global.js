@@ -108,6 +108,11 @@ export function createGlobal({ send, rate, publicPlaylist, preview, norm, shuffl
   setInterval(() => { for (const [id, g] of games) if (Date.now() - g.created > 3600000) { audio.delete(g.key); games.delete(id); } }, 600000);
 
   return {
+    // Konserve im Raum: alle Songs der Global-Seite (Playlists + Rückwärts-Hits)
+    async konserve() {
+      const list = await songs().catch(() => []); // Playlists nicht lesbar: nur die Hits
+      return [...new Map([...HITS, ...list].map(s => [key(s), s])).values()];
+    },
     async message(ws, m) {
       const id = String(m.id || '');
       if (id.length < 16 || id.length > 64) return;
